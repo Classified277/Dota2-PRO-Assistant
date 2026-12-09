@@ -4,11 +4,8 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "Dota2_PRO_Assistant_v1.7_full_redesign.zip"
-      - "apply_gsi_stability_patch.py"
+      - "Dota2_PRO_Assistant_v3.3_ready_for_windows_test.zip"
       - ".github/workflows/build-windows.yml"
-    tags:
-      - "v*"
 
 permissions:
   contents: read
@@ -17,34 +14,28 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Extract v1.7 source
-        shell: pwsh
-        run: |
-          $archive = "Dota2_PRO_Assistant_v1.7_full_redesign.zip"
-          if (!(Test-Path $archive)) { throw "v1.7 source archive is missing." }
-          Expand-Archive -Path $archive -DestinationPath "project" -Force
-          $app = Get-ChildItem -Path "project" -Filter "app.py" -Recurse | Select-Object -First 1
-          if (!$app) { throw "app.py not found in v1.7 archive." }
-          $project = $app.Directory.FullName
-          if (!(Test-Path (Join-Path $project "requirements.txt"))) { throw "requirements.txt not found." }
-          if (!(Test-Path (Join-Path $project "assets/dota2pro.ico"))) { throw "Application icon not found." }
-          "PROJECT_DIR=$project" | Out-File -FilePath $env:GITHUB_ENV -Append
-          Write-Host "Building source from $project"
-
-      - name: Apply GSI stability patch
-        shell: pwsh
-        run: |
-          python apply_gsi_stability_patch.py (Join-Path $env:PROJECT_DIR "app.py")
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Set up Python 3.12 x64
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           architecture: "x64"
+
+      - name: Extract v3.3 source archive
+        shell: pwsh
+        run: |
+          $archive = "Dota2_PRO_Assistant_v3.3_ready_for_windows_test.zip"
+          if (!(Test-Path $archive)) { throw "v3.3 source archive is missing. Upload it to the repository root." }
+          Expand-Archive -Path $archive -DestinationPath "project" -Force
+          $app = Get-ChildItem -Path "project" -Filter "app.py" -Recurse | Select-Object -First 1
+          if (!$app) { throw "app.py not found in v3.3 archive." }
+          $project = $app.Directory.FullName
+          if (!(Test-Path (Join-Path $project "requirements.txt"))) { throw "requirements.txt not found." }
+          if (!(Test-Path (Join-Path $project "assets/dota2pro.ico"))) { throw "Application icon not found." }
+          "PROJECT_DIR=$project" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Building v3.3 source from $project"
 
       - name: Install dependencies and PyInstaller
         shell: pwsh
@@ -78,24 +69,16 @@ jobs:
           Set-Location $env:PROJECT_DIR
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
-          $iss = Get-ChildItem -Path . -Filter "*.iss" -Recurse | Select-Object -First 1
-          if (!$iss) { throw "Inno Setup script not found." }
-          $issText = Get-Content -Raw -LiteralPath $iss.FullName
-          $issText = [regex]::Replace($issText, '(?m)^#define MyAppVersion ".*"$', '#define MyAppVersion "1.8"')
-          $issText = [regex]::Replace($issText, '(?m)^OutputBaseFilename=.*$', 'OutputBaseFilename=Dota2PROAssistant_Setup_v1.8')
-          Set-Content -LiteralPath $iss.FullName -Value $issText -Encoding UTF8
-          & $iscc $iss.FullName
+          & $iscc "installer.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = Get-ChildItem -Path . -Filter "Dota2PROAssistant_Setup_v1.8.exe" -Recurse | Select-Object -First 1
-          if (!$setup) { throw "Setup installer was not created." }
-          "SETUP_PATH=$($setup.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          if (!(Test-Path "installer_output/Dota2PROAssistant_Setup_v3.3.exe")) { throw "Setup installer was not created." }
 
-      - name: Upload EXE and installer
+      - name: Upload downloadable Windows files
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Windows-v1.8
+          name: Dota2PROAssistant-Windows-v3.3
           path: |
             ${{ env.PROJECT_DIR }}/dist/Dota2PROAssistant.exe
-            ${{ env.SETUP_PATH }}
+            ${{ env.PROJECT_DIR }}/installer_output/Dota2PROAssistant_Setup_v3.3.exe
           if-no-files-found: error
           retention-days: 30
