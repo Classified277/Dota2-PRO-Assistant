@@ -5,7 +5,6 @@ on:
   push:
     paths:
       - "Dota2_PRO_Assistant_v3.3_ready_for_windows_test.zip"
-      - ".github/workflows/build-windows.yml"
 
 permissions:
   contents: read
