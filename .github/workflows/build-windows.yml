@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "Dota2_PRO_Assistant_v1.7_full_redesign.zip"
+      - "apply_gsi_stability_patch.py"
       - ".github/workflows/build-windows.yml"
     tags:
       - "v*"
@@ -32,6 +33,12 @@ jobs:
           if (!(Test-Path (Join-Path $project "assets/dota2pro.ico"))) { throw "Application icon not found." }
           "PROJECT_DIR=$project" | Out-File -FilePath $env:GITHUB_ENV -Append
           Write-Host "Building source from $project"
+
+      - name: Apply GSI stability patch
+        shell: pwsh
+        run: |
+          python apply_gsi_stability_patch.py (Join-Path $env:PROJECT_DIR "app.py")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Set up Python 3.12 x64
         uses: actions/setup-python@v5
@@ -74,18 +81,19 @@ jobs:
           $iss = Get-ChildItem -Path . -Filter "*.iss" -Recurse | Select-Object -First 1
           if (!$iss) { throw "Inno Setup script not found." }
           $issText = Get-Content -Raw -LiteralPath $iss.FullName
-          $issText = [regex]::Replace($issText, '(?m)^OutputBaseFilename=.*$', 'OutputBaseFilename=Dota2PROAssistant_Setup_v1.7')
+          $issText = [regex]::Replace($issText, '(?m)^#define MyAppVersion ".*"$', '#define MyAppVersion "1.8"')
+          $issText = [regex]::Replace($issText, '(?m)^OutputBaseFilename=.*$', 'OutputBaseFilename=Dota2PROAssistant_Setup_v1.8')
           Set-Content -LiteralPath $iss.FullName -Value $issText -Encoding UTF8
           & $iscc $iss.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = Get-ChildItem -Path . -Filter "Dota2PROAssistant_Setup_v1.7.exe" -Recurse | Select-Object -First 1
+          $setup = Get-ChildItem -Path . -Filter "Dota2PROAssistant_Setup_v1.8.exe" -Recurse | Select-Object -First 1
           if (!$setup) { throw "Setup installer was not created." }
           "SETUP_PATH=$($setup.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Upload EXE and installer
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Windows-v1.7
+          name: Dota2PROAssistant-Windows-v1.8
           path: |
             ${{ env.PROJECT_DIR }}/dist/Dota2PROAssistant.exe
             ${{ env.SETUP_PATH }}
