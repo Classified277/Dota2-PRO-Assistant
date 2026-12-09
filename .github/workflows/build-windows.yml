@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "Dota2_PRO_Assistant_v0.9.zip"
+      - "v1.0-app.patch.gz.b64"
       - ".github/workflows/build-windows.yml"
     tags:
       - "v*"
@@ -19,19 +19,25 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Check and extract project archive
+      - name: Extract v0.9 source and apply v1.0 update
         shell: pwsh
         run: |
           $archive = "Dota2_PRO_Assistant_v0.9.zip"
-          if (!(Test-Path $archive)) {
-            throw "Project archive missing. Upload Dota2_PRO_Assistant_v0.9.zip to the repository root."
-          }
+          if (!(Test-Path $archive)) { throw "Base source archive is missing." }
           Expand-Archive -Path $archive -DestinationPath "project" -Force
           $project = "project/Dota2_PRO_Assistant"
-          if (!(Test-Path "$project/app.py")) {
-            throw "app.py not found in the extracted project."
-          }
+          if (!(Test-Path "$project/app.py")) { throw "app.py not found in extracted source." }
+          $encoded = (Get-Content -Raw "v1.0-app.patch.gz.b64").Trim()
+          $compressed = [Convert]::FromBase64String($encoded)
+          $inputStream = [System.IO.MemoryStream]::new($compressed)
+          $gzip = [System.IO.Compression.GzipStream]::new($inputStream, [System.IO.Compression.CompressionMode]::Decompress)
+          $outputStream = [System.IO.MemoryStream]::new()
+          $gzip.CopyTo($outputStream)
+          [System.IO.File]::WriteAllBytes("app.patch", $outputStream.ToArray())
+          git apply --directory="$project" "app.patch"
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply v1.0 source patch." }
           "PROJECT_DIR=$project" | Out-File -FilePath $env:GITHUB_ENV -Append
+          python --version
 
       - name: Set up Python 3.12 x64
         uses: actions/setup-python@v5
@@ -46,11 +52,19 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
 
+      - name: Check Python source
+        shell: pwsh
+        run: |
+          Set-Location $env:PROJECT_DIR
+          python -m py_compile app.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build standalone EXE
         shell: pwsh
         run: |
           Set-Location $env:PROJECT_DIR
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant --collect-all PySide6 --collect-all shiboken6 --add-data "assets;assets" --icon "assets/dota2pro.ico" app.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install Inno Setup 6
         shell: pwsh
@@ -64,21 +78,12 @@ jobs:
           if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
           & $iscc "УСТАНОВИТЬ_ПРИЛОЖЕНИЕ.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Upload downloadable Windows files
+          if (!(Test-Path "installer_output/Dota2PROAssistant_Setup_v1.0.exe")) { throw "Setup installer was not created." }
+
+      - name: Upload single installer
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Windows
-          path: |
-            project/Dota2_PRO_Assistant/dist/Dota2PROAssistant.exe
-            project/Dota2_PRO_Assistant/installer_output/Dota2PROAssistant_Setup_v0.9.exe
+          name: Dota2PROAssistant-Setup-v1.0
+          path: project/Dota2_PRO_Assistant/installer_output/Dota2PROAssistant_Setup_v1.0.exe
           if-no-files-found: error
           retention-days: 30
-
-      - name: Publish GitHub release for version tags
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          files: |
-            ${{ env.PROJECT_DIR }}/dist/Dota2PROAssistant.exe
-            ${{ env.PROJECT_DIR }}/installer_output/Dota2PROAssistant_Setup_v0.9.exe
