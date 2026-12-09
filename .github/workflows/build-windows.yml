@@ -92,16 +92,3 @@ jobs:
           path: project/Dota2_PRO_Assistant/installer_output/Dota2PROAssistant_Setup_v1.0.exe
           if-no-files-found: error
           retention-days: 30
-, 'OutputBaseFilename=Dota2PROAssistant_Setup_v1.0')
-          Set-Content -LiteralPath $iss.FullName -Value $issText -Encoding UTF8
-          & $iscc $iss.Name
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "installer_output/Dota2PROAssistant_Setup_v1.0.exe")) { throw "Setup installer was not created." }
-
-      - name: Upload single installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: Dota2PROAssistant-Setup-v1.0
-          path: project/Dota2_PRO_Assistant/installer_output/Dota2PROAssistant_Setup_v1.0.exe
-          if-no-files-found: error
-          retention-days: 30
