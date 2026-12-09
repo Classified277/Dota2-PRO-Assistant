@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "Dota2_PRO_Assistant_v3.3_ready_for_windows_test.zip"
+      - "Dota2_PRO_Assistant_v4.0_Audited_Clean.zip"
+      - ".github/workflows/build-windows.yml"
 
 permissions:
   contents: read
@@ -22,19 +23,19 @@ jobs:
           python-version: "3.12"
           architecture: "x64"
 
-      - name: Extract v3.3 source archive
+      - name: Extract v4.0 source archive
         shell: pwsh
         run: |
-          $archive = "Dota2_PRO_Assistant_v3.3_ready_for_windows_test.zip"
-          if (!(Test-Path $archive)) { throw "v3.3 source archive is missing. Upload it to the repository root." }
+          $archive = "Dota2_PRO_Assistant_v4.0_Audited_Clean.zip"
+          if (!(Test-Path $archive)) { throw "v4.0 source archive is missing. Upload it to the repository root." }
           Expand-Archive -Path $archive -DestinationPath "project" -Force
           $app = Get-ChildItem -Path "project" -Filter "app.py" -Recurse | Select-Object -First 1
-          if (!$app) { throw "app.py not found in v3.3 archive." }
+          if (!$app) { throw "app.py not found in v4.0 archive." }
           $project = $app.Directory.FullName
           if (!(Test-Path (Join-Path $project "requirements.txt"))) { throw "requirements.txt not found." }
           if (!(Test-Path (Join-Path $project "assets/dota2pro.ico"))) { throw "Application icon not found." }
           "PROJECT_DIR=$project" | Out-File -FilePath $env:GITHUB_ENV -Append
-          Write-Host "Building v3.3 source from $project"
+          Write-Host "Building v4.0 source from $project"
 
       - name: Install dependencies and PyInstaller
         shell: pwsh
@@ -43,11 +44,18 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
 
+      - name: Run unit tests
+        shell: pwsh
+        run: |
+          Set-Location $env:PROJECT_DIR
+          python -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Check Python source
         shell: pwsh
         run: |
           Set-Location $env:PROJECT_DIR
-          python -m py_compile app.py
+          python -m compileall -q .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build standalone EXE
@@ -70,14 +78,14 @@ jobs:
           if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
           & $iscc "installer.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "installer_output/Dota2PROAssistant_Setup_v3.3.exe")) { throw "Setup installer was not created." }
+          if (!(Test-Path "installer_output/Dota2PROAssistant_Setup_v4.0.exe")) { throw "Setup installer was not created." }
 
       - name: Upload downloadable Windows files
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Windows-v3.3
+          name: Dota2PROAssistant-Windows-v4.0
           path: |
             ${{ env.PROJECT_DIR }}/dist/Dota2PROAssistant.exe
-            ${{ env.PROJECT_DIR }}/installer_output/Dota2PROAssistant_Setup_v3.3.exe
+            ${{ env.PROJECT_DIR }}/installer_output/Dota2PROAssistant_Setup_v4.0.exe
           if-no-files-found: error
           retention-days: 30
