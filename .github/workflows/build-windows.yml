@@ -1,3 +1,4 @@
+# GSI stability release build v1.8
 name: Build Windows EXE and installer
 
 on:
