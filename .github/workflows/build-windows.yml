@@ -39,6 +39,11 @@ jobs:
           "PROJECT_DIR=$project" | Out-File -FilePath $env:GITHUB_ENV -Append
           python --version
 
+      - name: Package patched source for UI work
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "$env:PROJECT_DIR/*" -DestinationPath "$env:RUNNER_TEMP/Dota2_PRO_Assistant_v1.0_source.zip" -Force
+
       - name: Set up Python 3.12 x64
         uses: actions/setup-python@v5
         with:
@@ -84,6 +89,14 @@ jobs:
           & $iscc $iss.Name
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path "installer_output/Dota2PROAssistant_Setup_v1.0.exe")) { throw "Setup installer was not created." }
+
+      - name: Upload patched source for development
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dota2PROAssistant-v1.0-source
+          path: ${{ runner.temp }}/Dota2_PRO_Assistant_v1.0_source.zip
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload single installer
         uses: actions/upload-artifact@v4
