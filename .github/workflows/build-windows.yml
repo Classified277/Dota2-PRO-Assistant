@@ -63,16 +63,14 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
           & $iscc "УСТАНОВИТЬ_ПРИЛОЖЕНИЕ.iss"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE
-
-          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload downloadable Windows files
         uses: actions/upload-artifact@v4
         with:
           name: Dota2PROAssistant-Windows
           path: |
-            ${{ env.PROJECT_DIR }}/dist/Dota2PROAssistant.exe
-            ${{ env.PROJECT_DIR }}/installer_output/Dota2PROAssistant_Setup_v0.9.exe
+            project/Dota2_PRO_Assistant/dist/Dota2PROAssistant.exe
+            project/Dota2_PRO_Assistant/installer_output/Dota2PROAssistant_Setup_v0.9.exe
           if-no-files-found: error
           retention-days: 30
 
