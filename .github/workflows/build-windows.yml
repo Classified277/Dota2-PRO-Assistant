@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "Dota2_PRO_Assistant_v4.0_Audited_Clean.zip"
+      - "Dota2_PRO_Assistant_v4.0_User_Test_Build.zip"
+      - ".github/workflows/build-windows.yml"
 
 permissions:
   contents: read
@@ -25,8 +26,8 @@ jobs:
       - name: Extract v4.0 source archive
         shell: pwsh
         run: |
-          $archive = "Dota2_PRO_Assistant_v4.0_Audited_Clean.zip"
-          if (!(Test-Path $archive)) { throw "v4.0 source archive is missing. Upload it to the repository root." }
+          $archive = "Dota2_PRO_Assistant_v4.0_User_Test_Build.zip"
+          if (!(Test-Path $archive)) { throw "v4.0 source archive is missing from repository root." }
           Expand-Archive -Path $archive -DestinationPath "project" -Force
           $app = Get-ChildItem -Path "project" -Filter "app.py" -Recurse | Select-Object -First 1
           if (!$app) { throw "app.py not found in v4.0 archive." }
