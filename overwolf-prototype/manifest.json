@@ -3,8 +3,8 @@
   "type": "WebApp",
   "meta": {
     "name": "Dota 2 PRO Assistant Prototype",
-    "version": "0.1.0",
-    "minimum-overwolf-version": "0.92.300.0",
+    "version": "0.1.1",
+    "minimum-overwolf-version": "0.170.0",
     "author": "Dota 2 PRO Assistant",
     "icon": "icon.png",
     "icon_gray": "icon_gray.png",
@@ -31,8 +31,8 @@
           "height": 620
         },
         "start_position": {
-          "Top": 100,
-          "Left": 100
+          "top": 100,
+          "left": 100
         }
       }
     },
