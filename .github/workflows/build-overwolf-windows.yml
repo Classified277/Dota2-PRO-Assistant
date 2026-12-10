@@ -1,0 +1,79 @@
+name: Build Windows - Overwolf Prototype
+
+on:
+  workflow_dispatch:
+    inputs:
+      prototype_branch:
+        description: "Branch containing the Overwolf prototype"
+        required: true
+        default: "prototype/overwolf-integration"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-package:
+    name: Validate and package Overwolf app for Windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout prototype branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.prototype_branch }}
+
+      - name: Validate required files
+        shell: pwsh
+        run: |
+          $root = "overwolf-prototype"
+          $required = @(
+            "manifest.json",
+            "index.html",
+            "styles.css",
+            "main.js",
+            "icon.png",
+            "icon_gray.png",
+            "README_RU.md"
+          )
+          foreach ($file in $required) {
+            $path = Join-Path $root $file
+            if (!(Test-Path $path)) {
+              throw "Required Overwolf app file is missing: $path"
+            }
+          }
+
+          $manifest = Get-Content (Join-Path $root "manifest.json") -Raw | ConvertFrom-Json
+          if ($manifest.manifest_version -ne 1) {
+            throw "Unexpected Overwolf manifest_version."
+          }
+          if ($manifest.data.game_targeting.game_ids -notcontains 7314) {
+            throw "Manifest does not target Dota 2 (game ID 7314)."
+          }
+          Write-Host "Required files and manifest validated."
+
+      - name: Validate JavaScript syntax
+        shell: pwsh
+        run: |
+          $node = Get-Command node -ErrorAction SilentlyContinue
+          if (!$node) {
+            throw "Node.js is not available on this runner."
+          }
+          node --check overwolf-prototype/main.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Create Windows test package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Compress-Archive -Path "overwolf-prototype/*" -DestinationPath "dist/Dota2PROAssistant_Overwolf_Prototype_Windows.zip" -Force
+          if (!(Test-Path "dist/Dota2PROAssistant_Overwolf_Prototype_Windows.zip")) {
+            throw "Prototype ZIP package was not created."
+          }
+
+      - name: Upload Windows test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dota2PROAssistant-Overwolf-Prototype-Windows
+          path: dist/Dota2PROAssistant_Overwolf_Prototype_Windows.zip
+          if-no-files-found: error
+          retention-days: 30
