@@ -1,11 +1,17 @@
-# Dota2 PRO Assistant
+# Dota 2 PRO Assistant 5.1.0-beta.1
 
-Исходный проект Dota2 PRO Assistant. Приложение собирается в Windows EXE и установщик через GitHub Actions.
+Windows desktop companion for Dota 2. Source archive: `Dota2PROAssistant_5.1.0-beta.1_LocalEngine.zip`.
 
-## Загрузка исходников
+## Build
 
-В корне репозитория должен находиться архив `Dota2_PRO_Assistant_v0.9.zip`. Внутри архива ожидается папка `Dota2_PRO_Assistant` с `app.py`, `requirements.txt`, `assets/` и файлом установщика Inno Setup.
+1. Place the source archive in the repository root.
+2. Open **Actions → Build Windows EXE and installer → Run workflow**.
+3. Download the Windows artifact after the workflow completes successfully.
 
-После добавления архива откройте вкладку **Actions**, выберите **Build Windows EXE and installer** и нажмите **Run workflow**. Готовые EXE-файлы появятся в артефактах успешного запуска; для релиза создайте тег вида `v0.9`.
+The workflow extracts the source archive, runs tests, checks for forbidden remote-statistics dependencies and builds the Windows EXE, installer and Overwolf package.
 
-> Сборка выполняется на Windows runner GitHub Actions. Сам EXE не хранится в репозитории до успешной сборки.
+## Data policy
+
+No third-party match-statistics aggregator or remote match/profile endpoint is used. Live game data comes from local Dota 2 GSI and permitted Overwolf GEP events. Hero/item catalogs are loaded from local Dota 2 resources/VPK or user-provided JSON. Historical analytics require user-imported JSON files.
+
+See `README_RU.md` and `data/README_RU.md` inside the source archive for details.
