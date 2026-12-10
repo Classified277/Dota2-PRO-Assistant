@@ -14,8 +14,8 @@
                             <TextBlock Text="D" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="DOTA 2" FontWeight="Bold" FontSize="16" LetterSpacing="1"/>
-                            <TextBlock Text="PRO ASSISTANT" FontSize="9" Foreground="{StaticResource AccentBrush}" FontWeight="Bold" LetterSpacing="2"/>
+                            <TextBlock Text="DOTA 2" FontWeight="Bold" FontSize="16"/>
+                            <TextBlock Text="PRO ASSISTANT" FontSize="9" Foreground="{StaticResource AccentBrush}" FontWeight="Bold"/>
                         </StackPanel>
                     </StackPanel>
                     <TextBlock Text="РАБОЧЕЕ ПРОСТРАНСТВО" FontSize="9" Foreground="{StaticResource TextMutedBrush}" Margin="8,0,0,12" FontWeight="Bold"/>
@@ -61,7 +61,7 @@
                     <Border Background="#21152F" CornerRadius="18" Padding="26" Margin="0,0,0,18" BorderBrush="#4B2D70" BorderThickness="1">
                         <Grid>
                             <StackPanel MaxWidth="720" HorizontalAlignment="Left">
-                                <TextBlock Text="PLAY SMARTER. WIN MORE." Foreground="#C5A5FF" FontSize="10" FontWeight="Bold" LetterSpacing="2"/>
+                                <TextBlock Text="PLAY SMARTER. WIN MORE." Foreground="#C5A5FF" FontSize="10" FontWeight="Bold"/>
                                 <TextBlock Text="Твой персональный помощник в Dota 2" FontSize="25" FontWeight="Bold" Margin="0,10,0,6"/>
                                 <TextBlock Text="Анализ драфта, сборки и игровая аналитика — в одном приложении." Foreground="#C1B5D1" FontSize="13"/>
                             </StackPanel>
