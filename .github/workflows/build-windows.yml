@@ -3,12 +3,11 @@ name: Build Windows EXE and installer
 on:
   workflow_dispatch:
   push:
-    paths:
-      - "Dota2PROAssistant_5.0.0-beta.5_Overwolf_Integrated(1).zip"
-      - ".github/workflows/build-windows.yml"
+    branches: [main]
+    tags: ["v*"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows:
@@ -17,87 +16,54 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Extract source archive
+        shell: pwsh
+        run: |
+          $archive = "Dota2PROAssistant_5.1.0-beta.1_LocalEngine.zip"
+          if (!(Test-Path $archive)) { throw "Source archive missing: $archive" }
+          Expand-Archive -Path $archive -DestinationPath source -Force
+          $root = "source/Dota2_PRO_Assistant"
+          if (!(Test-Path "$root/app.py")) { throw "app.py missing in source archive" }
+          Copy-Item "$root/*" "." -Recurse -Force
+
       - name: Set up Python 3.12 x64
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           architecture: "x64"
 
-      - name: Extract beta.5 source archive
-        shell: pwsh
-        run: |
-          $archive = "Dota2PROAssistant_5.0.0-beta.5_Overwolf_Integrated(1).zip"
-          if (!(Test-Path $archive)) { throw "beta.5 source archive is missing from repository root." }
-          Expand-Archive -Path $archive -DestinationPath "project" -Force
-          $app = Get-ChildItem -Path "project" -Filter "app.py" -Recurse | Select-Object -First 1
-          if (!$app) { throw "app.py not found in beta.5 archive." }
-          $project = $app.Directory.FullName
-          if (!(Test-Path (Join-Path $project "requirements.txt"))) { throw "requirements.txt not found." }
-          if (!(Test-Path (Join-Path $project "assets/dota2pro.ico"))) { throw "Application icon not found." }
-
-          # Normalize duplicated Overwolf bridge calls in the uploaded source archive.
-          $appPath = Join-Path $project "app.py"
-          $appText = Get-Content $appPath -Raw
-          $importLine = "from overwolf_bridge import OverwolfBridgeServer"
-          $appText = $appText.Replace(($importLine + "`r`n" + $importLine + "`r`n" + $importLine), $importLine)
-          $startBlock = "        overwolf_started = self.overwolf_bridge.start()`r`n        if not overwolf_started:`r`n            self.statusBar().showMessage(`"Overwolf Bridge: порт 3011 занят — события Overwolf не подключены`", 9000)`r`n"
-          $appText = $appText.Replace(($startBlock + $startBlock + $startBlock), $startBlock)
-          $stopLine = '            if hasattr(self, "overwolf_bridge"): self.overwolf_bridge.stop()' + "`r`n"
-          $appText = $appText.Replace(($stopLine + $stopLine + $stopLine), $stopLine)
-          Set-Content -Path $appPath -Value $appText -Encoding utf8
-
-          # Keep installer metadata aligned with beta.5 and include Overwolf app files.
-          $issPath = Join-Path $project "installer.iss"
-          $iss = Get-Content $issPath -Raw
-          $iss = $iss.Replace("5.0.0-beta.2", "5.0.0-beta.5")
-          $exeLine = 'Source: "dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion'
-          $extraLines = $exeLine + "`r`n" +
-            'Source: "overwolf-prototype\*"; DestDir: "{app}\overwolf-prototype"; Flags: ignoreversion recursesubdirs createallsubdirs' + "`r`n" +
-            'Source: "OVERWOLF_INTEGRATION_RU.md"; DestDir: "{app}"; Flags: ignoreversion'
-          $iss = $iss.Replace($exeLine, $extraLines)
-          Set-Content -Path $issPath -Value $iss -Encoding utf8
-
-          "PROJECT_DIR=$project" | Out-File -FilePath $env:GITHUB_ENV -Append
-          Write-Host "Building beta.5 source from $project"
-
       - name: Install dependencies and PyInstaller
-        shell: pwsh
         run: |
-          Set-Location $env:PROJECT_DIR
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Run unit tests
+      - name: Validate source and enforce local-only statistics
         shell: pwsh
         run: |
-          Set-Location $env:PROJECT_DIR
-          python -m unittest discover -s tests -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Check Python source
-        shell: pwsh
-        run: |
-          Set-Location $env:PROJECT_DIR
           python -m compileall -q .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $forbidden = @(("open" + "dota"), ("api" + "_get\("), ("api\." + "open" + "dota"), ("item" + "Popularity"))
+          $forbiddenMatches = Get-ChildItem -Recurse -File -Include *.py,*.md,*.json,*.js,*.yml,*.yaml,*.txt | Select-String -Pattern $forbidden -CaseSensitive:$false
+          if ($forbiddenMatches) { $forbiddenMatches; throw "Forbidden remote statistics reference found" }
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
 
       - name: Validate Overwolf package
         shell: pwsh
         run: |
-          Set-Location $env:PROJECT_DIR
           $manifest = Get-Content "overwolf-prototype/manifest.json" -Raw | ConvertFrom-Json
-          if ($manifest.meta.version -ne "5.0.0-beta.5") { throw "Overwolf manifest version mismatch." }
-          if (!(Test-Path "overwolf-prototype/index.html")) { throw "Overwolf entry point missing." }
-          if (!(Test-Path "overwolf-prototype/main.js")) { throw "Overwolf event bridge missing." }
+          if ($manifest.meta.version -ne "5.1.0-beta.1") { throw "Unexpected Overwolf version" }
+          if (!(Test-Path "overwolf-prototype/index.html")) { throw "Overwolf entry point missing" }
+          if (!(Test-Path "overwolf-prototype/main.js")) { throw "Overwolf event bridge missing" }
 
       - name: Build standalone EXE
-        shell: pwsh
-        run: |
-          Set-Location $env:PROJECT_DIR
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant --collect-all PySide6 --collect-all shiboken6 --collect-all cv2 --collect-all numpy --add-data "assets;assets" --icon "assets/dota2pro.ico" app.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "dist/Dota2PROAssistant.exe")) { throw "EXE was not created." }
+        run: >-
+          python -m PyInstaller --noconfirm --clean --onefile --windowed
+          --name Dota2PROAssistant --collect-all PySide6 --collect-all shiboken6
+          --collect-all cv2 --collect-all numpy --collect-all vpk
+          --add-data "assets;assets" --add-data "data;data"
+          --icon "assets/dota2pro.ico" app.py
 
       - name: Install Inno Setup 6
         shell: pwsh
@@ -106,26 +72,38 @@ jobs:
       - name: Build Setup installer
         shell: pwsh
         run: |
-          Set-Location $env:PROJECT_DIR
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
           & $iscc "installer.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "installer_output/Dota2PROAssistant_Setup_v5.0.0-beta.5.exe")) { throw "Setup installer was not created." }
 
       - name: Package Overwolf Native app
         shell: pwsh
         run: |
-          Set-Location $env:PROJECT_DIR
-          Compress-Archive -Path "overwolf-prototype/*","OVERWOLF_INTEGRATION_RU.md" -DestinationPath "dist/Dota2PROAssistant-Overwolf-v5.0.0-beta.5.zip" -Force
+          if (Test-Path "dist/Overwolf") { Remove-Item "dist/Overwolf" -Recurse -Force }
+          New-Item -ItemType Directory -Path "dist/Overwolf" | Out-Null
+          Copy-Item "overwolf-prototype/*" "dist/Overwolf" -Recurse
+          Copy-Item "OVERWOLF_INTEGRATION_RU.md" "dist/Overwolf/"
+          Copy-Item "README_RU.md" "dist/Overwolf/"
+          Compress-Archive -Path "dist/Overwolf/*" -DestinationPath "dist/Dota2PROAssistant-Overwolf-v5.1.0-beta.1.zip" -Force
 
-      - name: Upload downloadable Windows files
+      - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Windows-v5.0.0-beta.5
+          name: Dota2PROAssistant-Windows-v5.1.0-beta.1
           path: |
-            ${{ env.PROJECT_DIR }}/dist/Dota2PROAssistant.exe
-            ${{ env.PROJECT_DIR }}/installer_output/Dota2PROAssistant_Setup_v5.0.0-beta.5.exe
-            ${{ env.PROJECT_DIR }}/dist/Dota2PROAssistant-Overwolf-v5.0.0-beta.5.zip
+            dist/Dota2PROAssistant.exe
+            installer_output/Dota2PROAssistant_Setup_v5.1.0-beta.1.exe
+            dist/Dota2PROAssistant-Overwolf-v5.1.0-beta.1.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub release for version tags
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/Dota2PROAssistant.exe
+            installer_output/Dota2PROAssistant_Setup_v5.1.0-beta.1.exe
+            dist/Dota2PROAssistant-Overwolf-v5.1.0-beta.1.zip
