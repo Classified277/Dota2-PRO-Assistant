@@ -1,5 +1,5 @@
-/* Dota 2 PRO Assistant — Overwolf GEP prototype.
- * Uses only documented Overwolf game-event APIs.
+/* Dota 2 PRO Assistant — Overwolf Native GEP diagnostic prototype.
+ * Uses documented Overwolf APIs only.
  * No memory reading, injection, hidden-pick inference or gameplay automation.
  */
 (function () {
@@ -7,38 +7,19 @@
 
   const DOTA_GAME_CLASS_ID = 7314;
   const requestedFeatures = [
-    "game_state_changed",
-    "match_state_changed",
-    "match_detected",
-    "match_ended",
-    "match_info",
-    "roster",
-    "party",
-    "hero_pool",
-    "me",
-    "kill",
-    "assist",
-    "death",
-    "cs",
-    "xpm",
-    "gpm",
-    "gold",
-    "hero_leveled_up",
-    "hero_respawned",
-    "hero_health_mana_info",
-    "hero_ability_skilled",
-    "hero_ability_used",
-    "hero_ability_changed",
-    "hero_item_changed",
-    "hero_item_used",
-    "hero_item_consumed",
-    "damage",
-    "counters"
+    "game_state_changed", "match_state_changed", "match_detected", "match_ended",
+    "match_info", "roster", "party", "hero_pool", "me",
+    "kill", "assist", "death", "cs", "xpm", "gpm", "gold",
+    "hero_leveled_up", "hero_respawned", "hero_health_mana_info",
+    "hero_ability_skilled", "hero_ability_used", "hero_ability_changed",
+    "hero_item_changed", "hero_item_used", "hero_item_consumed",
+    "damage", "counters"
   ];
 
   let eventCount = 0;
   let listenersRegistered = false;
   let featuresRequested = false;
+  let gsiCheckInProgress = false;
 
   const byId = (id) => document.getElementById(id);
   const safeJson = (value) => {
@@ -47,14 +28,14 @@
 
   function setStatus(id, value, detailId, detail) {
     const valueNode = byId(id);
-    const detailNode = byId(detailId);
+    const detailNode = detailId ? byId(detailId) : null;
     if (valueNode) valueNode.textContent = value;
     if (detailNode) detailNode.textContent = detail;
   }
 
   function logEvent(name, data) {
     eventCount += 1;
-    setStatus("event-status", "Подключено", "event-count", eventCount + " событий получено");
+    setStatus("event-status", "Получение событий", "event-count", eventCount + " сообщений получено");
     const log = byId("event-log");
     if (!log) return;
     const empty = log.querySelector(".empty-state");
@@ -75,21 +56,30 @@
     while (log.children.length > 150) log.removeChild(log.lastChild);
   }
 
+  // Overwolf RunningGameInfo exposes classId and an instance-specific id.
+  // The documented fallback is floor(id / 10) === game class ID.
   function isDotaGame(gameInfo) {
-    return !!gameInfo && !!gameInfo.isRunning &&
-      Math.floor(Number(gameInfo.id) / 10) === DOTA_GAME_CLASS_ID;
+    if (!gameInfo || gameInfo.isRunning !== true) return false;
+    const classId = Number(gameInfo.classId);
+    const instanceGameId = Math.floor(Number(gameInfo.id) / 10);
+    return classId === DOTA_GAME_CLASS_ID || instanceGameId === DOTA_GAME_CLASS_ID;
   }
 
   function checkGsiLaunchOption() {
+    if (gsiCheckInProgress) return;
     if (!window.overwolf || !overwolf.games ||
         typeof overwolf.games.getGameInfo !== "function") {
       setStatus("gsi-status", "API недоступен", "gsi-detail", "Нельзя проверить параметры запуска");
       return;
     }
 
-    overwolf.games.getGameInfo((result) => {
-      const commandLine = result && result.gameInfo && result.gameInfo.GameInfo
-        ? result.gameInfo.GameInfo.ProcessCommandLine || ""
+    gsiCheckInProgress = true;
+    // getGameInfo requires the game's class ID before the callback.
+    overwolf.games.getGameInfo(DOTA_GAME_CLASS_ID, (result) => {
+      gsiCheckInProgress = false;
+      const installed = result && result.gameInfo;
+      const commandLine = installed && installed.GameInfo
+        ? installed.GameInfo.ProcessCommandLine || ""
         : "";
       const enabled = String(commandLine).toLowerCase().includes("-gamestateintegration");
       setStatus(
@@ -98,8 +88,12 @@
         "gsi-detail",
         enabled
           ? "Dota 2 запущена с -gamestateintegration"
-          : "Добавь -gamestateintegration в Steam → Dota 2 → Свойства → Параметры запуска"
+          : "Добавь -gamestateintegration в Steam → Dota 2 → Свойства → Параметры запуска, затем перезапусти игру"
       );
+      logEvent("GSI_LAUNCH_OPTION_CHECK", {
+        installedGameFound: !!installed,
+        parameterPresent: enabled
+      });
     });
   }
 
@@ -127,32 +121,73 @@
   function requestFeatures() {
     if (featuresRequested || !window.overwolf || !overwolf.games ||
         !overwolf.games.events) return;
+
     registerListeners();
+    setStatus("event-status", "Регистрация…", "event-count", "Запрашиваем поддерживаемые Dota 2 features");
     overwolf.games.events.setRequiredFeatures(requestedFeatures, (result) => {
-      if (result && result.status === "success") {
+      // Native SDK returns { success, error, supportedFeatures }.
+      if (result && result.success === true) {
         featuresRequested = true;
-        setStatus("event-status", "Ожидание данных", "event-count", "Подписка на GEP активирована; событий: " + eventCount);
-        logEvent("GEP_FEATURES_READY", result);
+        const supported = Array.isArray(result.supportedFeatures) ? result.supportedFeatures : [];
+        const missing = requestedFeatures.filter((feature) => !supported.includes(feature));
+        setStatus(
+          "event-status",
+          supported.length ? "Подписка активна" : "Нет доступных features",
+          "event-count",
+          supported.length + " из " + requestedFeatures.length + " запрошенных features поддерживаются"
+        );
+        logEvent("GEP_FEATURES_READY", {
+          supportedFeatures: supported,
+          missingFeatures: missing
+        });
+        if (missing.length) {
+          logEvent("GEP_FEATURES_UNAVAILABLE", missing);
+        }
       } else {
-        const reason = result && (result.reason || result.error) ? (result.reason || result.error) : "неизвестная ошибка";
+        featuresRequested = false;
+        const reason = result && (result.error || result.reason)
+          ? (result.error || result.reason)
+          : "Overwolf не вернул success=true";
         setStatus("event-status", "Не подключено", "event-count", String(reason));
         logEvent("GEP_FEATURES_ERROR", result || reason);
       }
     });
   }
 
-  function onGameInfoUpdated(result) {
-    const info = result && result.gameInfo;
-    if (!info || !result.runningChanged && !result.gameChanged) return;
-
-    if (isDotaGame(info)) {
-      setStatus("game-status", "Запущена", "game-detail", "Dota 2 обнаружена через Overwolf");
+  function handleGameInfo(gameInfo) {
+    if (isDotaGame(gameInfo)) {
+      setStatus("game-status", "Запущена", "game-detail", "Dota 2 обнаружена · classId " + DOTA_GAME_CLASS_ID);
       checkGsiLaunchOption();
       requestFeatures();
-    } else if (!info.isRunning) {
-      setStatus("game-status", "Не обнаружена", "game-detail", "Dota 2 сейчас не запущена");
-      setStatus("event-status", "Ожидание", "event-count", eventCount + " событий получено");
+      return;
+    }
+
+    if (!gameInfo || gameInfo.isRunning !== true) {
+      setStatus("game-status", "Не обнаружена", "game-detail", "Запусти Dota 2 для проверки подключения");
+      setStatus("gsi-status", "Ожидание игры", "gsi-detail", "Проверка появится после обнаружения Dota 2");
+      setStatus("event-status", "Ожидание", "event-count", eventCount + " сообщений получено");
       featuresRequested = false;
+    } else {
+      setStatus("game-status", "Другая игра", "game-detail", "Текущая игра не Dota 2 (classId " + String(gameInfo.classId || "неизвестен") + ")");
+    }
+  }
+
+  function onGameInfoUpdated(result) {
+    if (!result || !result.gameInfo) return;
+    // This event can also report focus changes. Re-evaluate the current game
+    // state on every update instead of relying on undocumented flag names.
+    handleGameInfo(result.gameInfo);
+  }
+
+  function getCurrentGameInfo(callback) {
+    if (typeof overwolf.games.getRunningGameInfo2 === "function") {
+      overwolf.games.getRunningGameInfo2((result) => {
+        callback(result && result.success ? result.gameInfo : null);
+      });
+    } else if (typeof overwolf.games.getRunningGameInfo === "function") {
+      overwolf.games.getRunningGameInfo((result) => callback(result || null));
+    } else {
+      callback(null);
     }
   }
 
@@ -166,6 +201,7 @@
     if (!window.overwolf || !overwolf.games) {
       setStatus("api-status", "Не найден", "api-detail", "Открой приложение внутри Overwolf Developer Environment");
       setStatus("connection-label", "Overwolf runtime отсутствует", null, "");
+      setStatus("game-status", "Недоступно", "game-detail", "Нет Overwolf Games API");
       return;
     }
 
@@ -173,15 +209,7 @@
     setStatus("connection-label", "Overwolf API подключён", null, "");
 
     overwolf.games.onGameInfoUpdated.addListener(onGameInfoUpdated);
-    overwolf.games.getRunningGameInfo((info) => {
-      if (isDotaGame(info)) {
-        setStatus("game-status", "Запущена", "game-detail", "Dota 2 уже работает");
-        checkGsiLaunchOption();
-        requestFeatures();
-      } else {
-        setStatus("game-status", "Не обнаружена", "game-detail", "Запусти Dota 2 для проверки GEP");
-      }
-    });
+    getCurrentGameInfo(handleGameInfo);
   }
 
   window.addEventListener("DOMContentLoaded", init);
