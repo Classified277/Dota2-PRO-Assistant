@@ -313,6 +313,39 @@ def test_import_is_atomic_preserves_legacy_rows_and_is_idempotent(tmp_path):
     assert second["already_imported"] is True
     assert second["source_sha256"] == first["source_sha256"]
 
+    import psycopg
+    from license_server.postgres_backend import validate_database_url
+    with psycopg.connect(validate_database_url()) as conn:
+        license_row = conn.execute(
+            "SELECT license_id,key_hash,tier,status,expires_at,max_devices,created_at,revoked_at,notes "
+            "FROM runtime_licenses WHERE license_id=%s",
+            ("legacy-license-1",),
+        ).fetchone()
+        device_row = conn.execute(
+            "SELECT license_id,device_id,activated_at,last_seen_at,deactivated_at "
+            "FROM runtime_license_devices WHERE license_id=%s",
+            ("legacy-license-1",),
+        ).fetchone()
+        limit_row = conn.execute(
+            "SELECT fingerprint,window_start,request_count FROM runtime_activation_limits"
+        ).fetchone()
+        audit_row = conn.execute(
+            "SELECT audit_id,occurred_at,action,license_id,device_fingerprint,outcome "
+            "FROM runtime_license_audit WHERE audit_id=41"
+        ).fetchone()
+    assert tuple(license_row) == (
+        "legacy-license-1", "a" * 64, "pro_plus", "active",
+        2_100_000_000, 2, 1_900_000_000, None, "legacy",
+    )
+    assert tuple(device_row) == (
+        "legacy-license-1", "device-legacy-0001",
+        1_900_000_001, 1_900_000_002, None,
+    )
+    assert tuple(limit_row) == ("b" * 64, 1_900_000_000, 3)
+    assert tuple(audit_row) == (
+        41, 1_900_000_003, "license_created", "legacy-license-1", None, "success",
+    )
+
 
 def test_import_rejects_merge_into_nonempty_postgres(tmp_path):
     migrate()
@@ -338,7 +371,7 @@ def test_import_rejects_merge_into_nonempty_postgres(tmp_path):
 doc = ROOT / "POSTGRES_MIGRATIONS_STAGE42_RU.md"
 if doc.is_file():
     current = doc.read_text(encoding="utf-8")
-    section = "\n\n## Перенос существующей SQLite-базы\n\nПеренос выполняется вручную и только после остановки License API и создания отдельной резервной копии SQLite-файла. Сначала примените миграции PostgreSQL, затем выполните:\n\n    python -m license_server.sqlite_import ./license_server_data/licenses.sqlite3\n\nИмпорт открывает SQLite только для чтения, проверяет целостность и обязательные таблицы, переносит хеши ключей, устройства, лимиты и аудит одной транзакцией. Секретные исходные ключи в SQLite не хранятся и не экспортируются. Повторный импорт того же снимка распознаётся по SHA-256. Если целевые таблицы PostgreSQL уже содержат данные, импорт откажется выполнять неявное объединение. Для нового снимка или слияния сначала требуется отдельный проверенный план миграции.\n"
+    section = "\n\n## Перенос существующей SQLite-базы\n\nПеренос выполняется вручную и только после остановки License API и создания отдельной резервной копии SQLite-файла. Сначала примените миграции PostgreSQL, затем выполните:\n\n    python -m license_server.sqlite_import ./license_server_data/licenses.sqlite3\n\nИмпорт открывает SQLite только для чтения, проверяет целостность и обязательные таблицы, переносит хеши ключей, устройства, лимиты и аудит одной транзакцией. **Обязательно сохраните прежнее значение LICENSE_KEY_PEPPER без изменений**: хеши ключей и отпечатки устройств вычислены с ним; при другом pepper уже выданные ключи не будут распознаваться. Перед импортом сохраните резервную копию SQLite и проверьте совпадение конфигурации pepper в защищённом хранилище секретов. Секретные исходные ключи в SQLite не хранятся и не экспортируются. Повторный импорт того же снимка распознаётся по SHA-256. Если целевые таблицы PostgreSQL уже содержат данные, импорт откажется выполнять неявное объединение. Для нового снимка или слияния сначала требуется отдельный проверенный план миграции.\n"
     if "## Перенос существующей SQLite-базы" not in current:
         doc.write_text(current.rstrip() + section, encoding="utf-8")
 
