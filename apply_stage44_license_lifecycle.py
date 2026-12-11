@@ -546,6 +546,21 @@ def test_expiry_warning_appears_at_seven_and_three_day_thresholds():
                              expires_at=result["expires_at"],renewal_notice=result["renewal_notice"])
     assert "3 дня" in entitlement.status_label
 
+def test_expiry_notice_claim_is_once_per_expiry_threshold(tmp_path, monkeypatch):
+    from intelligence_engine.license_manager import LicenseManager
+    manager=LicenseManager(tmp_path/"cache.json",tmp_path/"device.json")
+    monkeypatch.setattr(manager,"_save_cache",lambda:None)
+    manager.entitlement=Entitlement(tier="pro",status="active",expires_at=500,
+                                    renewal_notice="7d")
+    assert manager.claim_expiry_notice()=="7d"
+    assert manager.claim_expiry_notice() is None
+    manager.entitlement=Entitlement(tier="pro",status="active",expires_at=500,
+                                    renewal_notice="3d")
+    assert manager.claim_expiry_notice()=="3d"
+    manager.entitlement=Entitlement(tier="pro",status="expired",expires_at=500)
+    assert manager.claim_expiry_notice()=="expired"
+    assert manager.claim_expiry_notice() is None
+
 def test_exact_expiry_boundary_removes_paid_tier():
     now=2_000_000
     token, keys=make_token(now,now)
@@ -705,6 +720,46 @@ if manager_path.is_file():
     new_expiry = "    if current >= expires_at:\n        status = \"expired\""
     if old_expiry in manager:
         manager = manager.replace(old_expiry, new_expiry, 1)
+
+    init_anchor = "        self.last_seen_at = None\\n        self.token = None\\n"
+    init_replacement = "        self.last_seen_at = None\\n        self.expiry_notice_shown_for = None\\n        self.token = None\\n"
+    if init_anchor in manager:
+        manager = manager.replace(init_anchor, init_replacement, 1)
+    cache_anchor = "        self.last_seen_at = last_seen if type(last_seen) is int else None\\n"
+    cache_replacement = cache_anchor + "        notice_key = record.get(\\"expiry_notice_shown_for\\")\\n        self.expiry_notice_shown_for = notice_key if isinstance(notice_key, str) else None\\n"
+    if cache_anchor in manager and "self.expiry_notice_shown_for = notice_key" not in manager:
+        manager = manager.replace(cache_anchor, cache_replacement, 1)
+    save_anchor = '''            "last_seen_at": self.last_seen_at,
+        })'''
+    save_replacement = '''            "last_seen_at": self.last_seen_at,
+            "expiry_notice_shown_for": self.expiry_notice_shown_for,
+        })'''
+    if save_anchor in manager:
+        manager = manager.replace(save_anchor, save_replacement, 1)
+    clear_anchor = "        self.last_seen_at = None\\n        try:\\n            self.cache_path.unlink"
+    clear_replacement = "        self.last_seen_at = None\\n        self.expiry_notice_shown_for = None\\n        try:\\n            self.cache_path.unlink"
+    if clear_anchor in manager:
+        manager = manager.replace(clear_anchor, clear_replacement, 1)
+    if "def claim_expiry_notice(self)" not in manager:
+        allows_anchor = "    def allows(self, feature: str) -> bool:\\n        return self.entitlement.allows(feature)\\n"
+        claim_method = '''    def claim_expiry_notice(self) -> str | None:
+        """Return each expiry reminder once per token expiry and threshold."""
+        notice = self.entitlement.renewal_notice
+        if self.entitlement.status == "expired":
+            notice = "expired"
+        if notice not in ("7d", "3d", "expired"):
+            return None
+        key = f"{self.entitlement.expires_at}:{notice}"
+        if self.expiry_notice_shown_for == key:
+            return None
+        self.expiry_notice_shown_for = key
+        self._save_cache()
+        return notice
+
+'''
+        if allows_anchor not in manager:
+            raise SystemExit("Stage 44 license manager notice method anchor missing")
+        manager = manager.replace(allows_anchor, claim_method + allows_anchor, 1)
     if '"renewal_notice":' not in manager:
         old_return = '''    return {
         "tier": effective_tier,
@@ -783,6 +838,43 @@ if manager_path.is_file():
         )'''
     if old_activate_build in manager:
         manager = manager.replace(old_activate_build, new_activate_build, 1)
+
     manager_path.write_text(manager, encoding="utf-8")
+
+# Show one-time 7-day / 3-day / expired notices in the desktop application.
+app_path = ROOT / "app.py"
+if app_path.is_file():
+    app_source = app_path.read_text(encoding="utf-8")
+    show_anchor = "        self.show_page(\\"Overview\\")\\n"
+    if "self._show_license_lifecycle_notice()" not in app_source:
+        if show_anchor not in app_source:
+            raise SystemExit("Stage 44 app startup notice anchor missing")
+        app_source = app_source.replace(show_anchor, show_anchor + "        self._show_license_lifecycle_notice()\\n", 1)
+    method_anchor = "    def _refresh_license_status_label(self):\\n"
+    notice_method = '''    def _show_license_lifecycle_notice(self):
+        manager = getattr(self, "license_manager", None)
+        if manager is None:
+            return
+        notice = manager.claim_expiry_notice()
+        messages = {
+            "7d": "Лицензия PRO/PRO+ истекает в течение 7 дней. Продлить её можно в Настройках.",
+            "3d": "Лицензия PRO/PRO+ истекает через 3 дня. Продлите её в Настройках.",
+            "expired": "Срок лицензии PRO/PRO+ истёк. Включён FREE; ваши данные и настройки сохранены.",
+        }
+        if notice in messages:
+            self.statusBar().showMessage(messages[notice], 15000)
+
+'''
+    if notice_method.strip() not in app_source:
+        if method_anchor not in app_source:
+            raise SystemExit("Stage 44 app notice method anchor missing")
+        app_source = app_source.replace(method_anchor, notice_method + method_anchor, 1)
+    refresh_anchor = "            f\\"Доступно функций: {len(entitlement.features)}\\"\\n        )\\n"
+    refresh_replacement = refresh_anchor + "        self._show_license_lifecycle_notice()\\n"
+    if "self._show_license_lifecycle_notice()" not in app_source[app_source.index(method_anchor):]:
+        if refresh_anchor not in app_source:
+            raise SystemExit("Stage 44 app license status refresh anchor missing")
+        app_source = app_source.replace(refresh_anchor, refresh_replacement, 1)
+    app_path.write_text(app_source, encoding="utf-8")
 
 print("Stage 44 subscription lifecycle module, tests and documentation generated.")
