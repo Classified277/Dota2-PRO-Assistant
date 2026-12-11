@@ -13,6 +13,8 @@ on:
       - "apply_stage41_api_hardening.py"
       - "stage41_source_patch_minimal.tar.gz.b64"
       - "apply_stage42_postgres_foundation.py"
+      - "apply_stage42_runtime_store.py"
+      - "apply_stage42_runtime_tests.py"
       - ".github/workflows/stage42-postgres-integration.yml"
 
 permissions:
@@ -98,12 +100,21 @@ jobs:
       - name: Apply Stage 42 PostgreSQL backend
         run: python apply_stage42_postgres_foundation.py
 
+      - name: Apply Stage 42 runtime store
+        run: python apply_stage42_runtime_store.py
+
+      - name: Add Stage 42 runtime tests
+        run: python apply_stage42_runtime_tests.py
+
       - name: Install license server dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r license_server/requirements.txt pytest
 
+      - name: Apply PostgreSQL migrations
+        run: python -m license_server.postgres_backend migrate
+
       - name: Compile and run PostgreSQL unit and integration tests
         run: |
-          python -m compileall -q license_server tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py
-          python -m pytest -q tests/test_license_server_stage42_*.py
+          python -m compileall -q license_server tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py
+          python -m pytest -q tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py
