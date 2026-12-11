@@ -9,10 +9,24 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-PARTS = [ROOT / "stage40_bundle" / f"part{i:02}.txt" for i in range(1, 5)]
+PART_NAMES = (
+    "part01_a.txt",
+    "part01_b1.txt",
+    "part01_b2.txt",
+    "part01_c1.txt",
+    "part01_c2.txt",
+    "part01_d1.txt",
+    "part01_d2a.txt",
+    "part01_d2b.txt",
+    "part02.txt",
+    "part03.txt",
+    "part04.txt",
+)
+PARTS = [ROOT / "stage40_bundle" / name for name in PART_NAMES]
 EXPECTED_SHA256 = "09fbbef3c0c065dce4416a96d32b3332db9094e5becd0e49c450f32a877f542e"
 if any(not part.is_file() for part in PARTS):
-    raise SystemExit("Stage 40 bundle parts are missing.")
+    missing = [part.name for part in PARTS if not part.is_file()]
+    raise SystemExit("Stage 40 bundle parts are missing: " + ", ".join(missing))
 encoded = "".join(part.read_text(encoding="ascii").strip() for part in PARTS)
 try:
     raw = bz2.decompress(base64.b64decode(encoded, validate=True))
