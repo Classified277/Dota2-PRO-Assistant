@@ -901,6 +901,7 @@ if app_path.is_file():
             raise SystemExit("Stage 44 app license status refresh anchor missing")
         app_source = app_source.replace(refresh_anchor, refresh_replacement, 1)
 
+    gate_anchor = '    def _show_license_lifecycle_notice(self):\\n'
     check_method = '''    def _check_license_lifecycle(self):
         manager = getattr(self, "license_manager", None)
         if manager is None:
