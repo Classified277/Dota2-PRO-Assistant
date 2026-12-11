@@ -17,6 +17,7 @@ on:
       - "apply_stage42_runtime_tests.py"
       - "apply_stage42_sqlite_import.py"
       - "apply_stage43_operations.py"
+      - "apply_stage44_license_lifecycle.py"
       - ".github/workflows/stage42-postgres-integration.yml"
 
 permissions:
@@ -119,6 +120,12 @@ jobs:
           python apply_stage43_operations.py
           python -m py_compile license_server/ops.py tests/test_license_server_stage43_ops.py
           python -m pytest -q tests/test_license_server_stage43_ops.py
+
+      - name: Apply Stage 44 subscription lifecycle
+        run: |
+          python apply_stage44_license_lifecycle.py
+          python -m py_compile license_server/subscriptions.py tests/test_license_server_stage44_subscriptions.py
+          python -m pytest -q tests/test_license_server_stage44_subscriptions.py
 
       - name: Install license server dependencies
         run: |
