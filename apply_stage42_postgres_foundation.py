@@ -27,7 +27,7 @@ class MigrationDriftError(RuntimeError):
 
 
 def validate_database_url(database_url: str | None = None) -> str:
-    value = (database_url or os.getenv("LICENSE_SERVER_DATABASE_URL") or "").strip()
+    value = (database_url if database_url is not None else os.getenv("LICENSE_SERVER_DATABASE_URL") or "").strip()
     if not value:
         raise PostgresConfigurationError("LICENSE_SERVER_DATABASE_URL is not configured")
     parsed = urlsplit(value)
@@ -426,7 +426,7 @@ def test_real_postgres_migrations_and_license_lifecycle():
     repo.issue_license_key(key_id, account_id, key_hash, max_devices=1)
     assert repo.activate_device(account_id, key_hash, fingerprint, device_id) == "activated"
     assert repo.activate_device(account_id, key_hash, fingerprint, str(uuid4())) == "already_active"
-    assert repo.activate_device(account_id, key_hash, digest(), str(uuid4())) == "license_invalid"
+    assert repo.activate_device(account_id, digest(), digest(), str(uuid4())) == "license_invalid"
     assert repo.activate_device(account_id, key_hash, digest(), str(uuid4())) == "device_limit"
     assert repo.deactivate_device(account_id, fingerprint) is True
     assert repo.deactivate_device(account_id, fingerprint) is False
