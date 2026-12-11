@@ -34,6 +34,7 @@ on:
       - "apply_stage50_account_portal.py"
       - "apply_stage51_license_none_hotfix.py"
       - "apply_stage52_gsi_setup_reliability.py"
+      - "apply_stage53_live_match_freshness.py"
       - "tests/test_gsi_setup_stage52.py"
       - "tests/test_license_manager_none_expiry_hotfix.py"
       - "tests/test_license_server_stage50_account_portal.py"
@@ -373,6 +374,16 @@ jobs:
           python -m pytest -q tests/test_dota_install.py tests/test_gsi_setup_stage52.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Apply Stage 53 Live Match provider freshness
+        shell: pwsh
+        run: |
+          python apply_stage53_live_match_freshness.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile intelligence_engine/live_match_sync.py tests/test_live_match_sync_stage36.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q tests/test_live_match_sync_stage36.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Validate source and enforce local-only statistics
         shell: pwsh
         run: |
@@ -512,18 +523,18 @@ jobs:
           Copy-Item "SECURITY_MODEL_RU.md" "$dest/"
           Compress-Archive -Path "$dest/*" -DestinationPath "dist/Dota2PROAssistant-LicenseServer-v5.1.0-beta.1.zip" -Force
 
-      - name: Create full Stage 52 source backup
+      - name: Create full Stage 53 source backup
         shell: pwsh
         run: |
-          git archive --format=zip --output "dist/Dota2PROAssistant_5.1.0-beta.1_Stage52_Source.zip" HEAD
+          git archive --format=zip --output "dist/Dota2PROAssistant_5.1.0-beta.1_Stage53_Source.zip" HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "dist/Dota2PROAssistant_5.1.0-beta.1_Stage52_Source.zip")) { throw "Source backup ZIP was not created." }
+          if (!(Test-Path "dist/Dota2PROAssistant_5.1.0-beta.1_Stage53_Source.zip")) { throw "Source backup ZIP was not created." }
 
-      - name: Upload Stage 52 source backup
+      - name: Upload Stage 53 source backup
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Stage52-Source
-          path: dist/Dota2PROAssistant_5.1.0-beta.1_Stage52_Source.zip
+          name: Dota2PROAssistant-Stage53-Source
+          path: dist/Dota2PROAssistant_5.1.0-beta.1_Stage53_Source.zip
           if-no-files-found: error
           retention-days: 30
 
