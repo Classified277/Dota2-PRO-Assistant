@@ -286,8 +286,20 @@ def make_source(path):
     conn.close()
 
 
+def reset_postgres():
+    import psycopg
+    from license_server.postgres_backend import validate_database_url
+    with psycopg.connect(validate_database_url()) as conn:
+        conn.execute(
+            "TRUNCATE runtime_license_audit, runtime_activation_limits, "
+            "runtime_license_devices, runtime_licenses, runtime_sqlite_imports "
+            "RESTART IDENTITY CASCADE"
+        )
+
+
 def test_import_is_atomic_preserves_legacy_rows_and_is_idempotent(tmp_path):
     migrate()
+    reset_postgres()
     source = tmp_path / "legacy.sqlite3"
     make_source(source)
     first = import_sqlite_database(source)
@@ -303,19 +315,12 @@ def test_import_is_atomic_preserves_legacy_rows_and_is_idempotent(tmp_path):
 
 def test_import_rejects_merge_into_nonempty_postgres(tmp_path):
     migrate()
+    reset_postgres()
     source = tmp_path / "legacy.sqlite3"
     make_source(source)
-    # The preceding test may run first; this test uses a dedicated, unique source,
-    # but the target must remain clean for this guard to be meaningful.
     from license_server.postgres_backend import validate_database_url
     import psycopg
     dsn = validate_database_url()
-    with psycopg.connect(dsn) as conn:
-        conn.execute("DELETE FROM runtime_sqlite_imports")
-        conn.execute("DELETE FROM runtime_license_audit")
-        conn.execute("DELETE FROM runtime_activation_limits")
-        conn.execute("DELETE FROM runtime_license_devices")
-        conn.execute("DELETE FROM runtime_licenses")
     # Seed one PostgreSQL row through the same store table contract.
     with psycopg.connect(dsn) as conn:
         conn.execute(
