@@ -92,6 +92,9 @@ jobs:
       - name: Apply Stage 41 API hardening
         run: python apply_stage41_api_hardening.py
 
+      - name: Audit existing SQLite license service contract
+        run: python audit_stage42_sqlite_schema.py
+
       - name: Apply Stage 42 PostgreSQL backend
         run: python apply_stage42_postgres_foundation.py
 
