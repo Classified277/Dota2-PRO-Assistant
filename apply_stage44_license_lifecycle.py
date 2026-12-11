@@ -883,6 +883,69 @@ if app_path.is_file():
         if refresh_anchor not in app_source:
             raise SystemExit("Stage 44 app license status refresh anchor missing")
         app_source = app_source.replace(refresh_anchor, refresh_replacement, 1)
+
+    gate_anchor = '    def _show_license_lifecycle_notice(self):\\n'
+    gate_method = '''    def _require_feature(self, feature: str, feature_label: str) -> bool:
+        manager = getattr(self, "license_manager", None)
+        if manager is not None and manager.allows(feature):
+            return True
+        required = "PRO+" if feature in {
+            "team_workspace", "shared_team_settings", "multi_match_team_reports",
+            "advanced_training_reports", "cloud_sync",
+        } else "PRO"
+        current = manager.entitlement.tier_label if manager is not None else "FREE"
+        QMessageBox.information(
+            self, "Функция по подписке",
+            f"{feature_label} доступна в тарифе {required}.\\n"
+            f"Текущий тариф: {current}. Данные и настройки сохранены; открой Настройки → Лицензия.",
+        )
+        self.show_page("Settings")
+        return False
+
+'''
+    if gate_method.strip() not in app_source:
+        if gate_anchor not in app_source:
+            raise SystemExit("Stage 44 feature gate insertion anchor missing")
+        app_source = app_source.replace(gate_anchor, gate_method + gate_anchor, 1)
+
+    guards = {
+        "    def lookup_player(self):\\n": '        if not self._require_feature("player_analytics", "Player Analytics"): return\\n',
+        "    def run_team_draft_optimizer(self):\\n": '        if not self._require_feature("team_draft", "Team Draft Intelligence"): return\\n',
+        "    def load_build(self):\\n": '        if not self._require_feature("smart_builds_advanced", "Smart Builds"): return\\n',
+        "    def analyze_replay(self):\\n": '        if not self._require_feature("replay_analyzer", "Replay Analyzer"): return\\n',
+        "    def load_performance(self):\\n": '        if not self._require_feature("player_analytics", "Player Analytics"): return\\n',
+        "    def performance_loaded(self,matches):\\n": '        if not self._require_feature("player_analytics", "Player Analytics"): return\\n',
+        "    def load_enemy(self):\\n": '        if not self._require_feature("advanced_enemy_intelligence", "Enemy Intelligence"): return\\n',
+        "    def enemy_loaded(self,data):\\n": '        if not self._require_feature("advanced_enemy_intelligence", "Enemy Intelligence"): return\\n',
+        "    def scan_enemy_pick_region(self):\\n": '        if not self._require_feature("advanced_enemy_intelligence", "Enemy Intelligence"): return\\n',
+        "    def online_match_loaded(self,data):\\n": '        if not self._require_feature("replay_analyzer", "Replay Analyzer"): return\\n',
+    }
+    for method_anchor, guard in guards.items():
+        if guard.strip() not in app_source:
+            if method_anchor not in app_source:
+                raise SystemExit("Stage 44 feature gate method anchor missing: " + method_anchor.strip())
+            app_source = app_source.replace(method_anchor, method_anchor + guard, 1)
+
+    live_anchor = '        snapshot = self._live_player_telemetry.snapshot()\\n'
+    live_guard = '        if not self._require_feature("live_player_intelligence", "Live Player Intelligence"):\\n            label.setText("LIVE PLAYER INTELLIGENCE доступен в PRO. Базовый игровой оверлей остаётся бесплатным.")\\n            return\\n'
+    if live_guard.strip() not in app_source:
+        if live_anchor not in app_source:
+            raise SystemExit("Stage 44 live player gate anchor missing")
+        app_source = app_source.replace(live_anchor, live_guard + live_anchor, 1)
+
+    enemy_anchor = '''        if live_enemy_view is not None:
+            live_enemy_view.setPlainText(format_live_enemy_intelligence(snapshot))
+'''
+    enemy_guard = '''        if live_enemy_view is not None:
+            if self.license_manager.allows("advanced_enemy_intelligence"):
+                live_enemy_view.setPlainText(format_live_enemy_intelligence(snapshot))
+            else:
+                live_enemy_view.setPlainText("LIVE ENEMY INTELLIGENCE доступен в PRO. Подтверждённые события GEP не используются для платной аналитики в FREE.")
+'''
+    if enemy_anchor in app_source:
+        app_source = app_source.replace(enemy_anchor, enemy_guard, 1)
+    app_path.write_text(app_source, encoding="utf-8")
+
     app_path.write_text(app_source, encoding="utf-8")
 
 print("Stage 44 subscription lifecycle module, tests and documentation generated.")
