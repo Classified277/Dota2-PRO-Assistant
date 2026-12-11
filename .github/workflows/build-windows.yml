@@ -14,6 +14,7 @@ on:
       - "apply_stage36_live_match_sync.py"
       - "apply_stage37_replay_analyzer.py"
       - "apply_stage38_player_analytics.py"
+      - "apply_stage39_integration_diagnostics.py"
 
 permissions:
   contents: read
@@ -142,6 +143,14 @@ jobs:
           python apply_stage38_player_analytics.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m py_compile app.py intelligence_engine/modules/player_analytics.py intelligence_engine/modules/performance.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Apply Stage 39 GSI + Overwolf Integration Diagnostics
+        shell: pwsh
+        run: |
+          python apply_stage39_integration_diagnostics.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile app.py intelligence_engine/integration_diagnostics.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
