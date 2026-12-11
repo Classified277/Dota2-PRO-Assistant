@@ -184,6 +184,12 @@ CREATE TABLE license_audit_events (
 "license_server/migrations/0006_audit_indexes.sql": r'''
 CREATE INDEX license_audit_events_created_at_idx ON license_audit_events(created_at DESC);
 ''',
+"license_server/migrations/0007_digest_constraints.sql": r'''
+ALTER TABLE license_keys
+ADD CONSTRAINT license_keys_hash_sha256_ck CHECK (octet_length(key_hash) = 32);
+ALTER TABLE license_devices
+ADD CONSTRAINT license_devices_fingerprint_sha256_ck CHECK (octet_length(fingerprint_hash) = 32);
+''',
 "tests/test_license_server_stage42_postgres.py": r'''
 from pathlib import Path
 import hashlib
