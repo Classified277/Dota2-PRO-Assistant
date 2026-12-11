@@ -44,6 +44,14 @@ jobs:
           python -m pip install -r requirements.txt pyinstaller pytest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Apply high-contrast UI refresh
+        shell: pwsh
+        run: |
+          python apply_ui_refresh.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile app.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Validate source and enforce local-only statistics
         shell: pwsh
         run: |
