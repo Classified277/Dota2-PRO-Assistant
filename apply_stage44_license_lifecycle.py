@@ -1012,7 +1012,7 @@ if app_path.is_file():
         method_position = app_source.find(method_anchor)
         if method_position < 0:
             raise SystemExit("Stage 44 feature gate method anchor missing: " + method_anchor.strip())
-        next_method = app_source.find("\\n    def ", method_position + len(method_anchor))
+        next_method = app_source.find("\n    def ", method_position + len(method_anchor))
         method_block = app_source[method_position:next_method if next_method >= 0 else len(app_source)]
         if guard.strip() not in method_block:
             app_source = app_source.replace(method_anchor, method_anchor + guard, 1)
