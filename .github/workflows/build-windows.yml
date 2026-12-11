@@ -20,7 +20,7 @@ on:
       - "apply_stage40_container_hardening.py"
       - "apply_stage40_windows_compat.py"
       - "apply_stage41_api_hardening.py"
-      - "stage41_source_patch.tar.gz.b64"
+      - "stage41_source_patch_minimal.tar.gz.b64"
       - "apply_stage38_player_analytics.py"
       - "apply_stage39_integration_diagnostics.py"
 
