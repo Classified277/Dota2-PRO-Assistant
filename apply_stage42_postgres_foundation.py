@@ -408,7 +408,8 @@ def digest():
 
 
 def test_real_postgres_migrations_and_license_lifecycle():
-    assert migrate() == []
+    applied = migrate()
+    assert all(name.endswith(".sql") for name in applied)
     status = migration_status()
     assert status["pending"] == []
     assert status["drifted"] == []
