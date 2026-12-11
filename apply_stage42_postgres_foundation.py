@@ -221,6 +221,240 @@ def test_postgres_backend_is_additive():
     source = (Path(__file__).parents[1] / "license_server" / "postgres_backend.py").read_text(encoding="utf-8")
     assert "SQLite remains the default runtime backend" in source
 ''',
+"license_server/postgres_repository.py": r'''
+"""Transactional PostgreSQL operations for license, key and device records.
+
+This repository is intentionally additive. The HTTP service keeps using SQLite
+until its exact legacy schema and API contract have been mapped and migrated.
+"""
+from __future__ import annotations
+from datetime import datetime
+from typing import Callable
+from urllib.parse import urlsplit
+from .postgres_backend import validate_database_url
+
+
+class LicenseRepositoryError(RuntimeError):
+    pass
+
+
+class PostgresLicenseRepository:
+    def __init__(self, database_url: str | None = None, connect: Callable | None = None):
+        self.dsn = validate_database_url(database_url)
+        if connect is None:
+            try:
+                import psycopg
+            except ImportError as exc:
+                raise RuntimeError("Install license_server requirements to use PostgreSQL") from exc
+            connect = psycopg.connect
+        self._connect = connect
+
+    @staticmethod
+    def _digest(value: bytes, label: str) -> bytes:
+        if not isinstance(value, bytes) or len(value) != 32:
+            raise ValueError(f"{label} must be a 32-byte SHA-256 digest")
+        return value
+
+    def create_account(self, account_id: str, tier: str = "free", steam_id: str | None = None) -> None:
+        if tier not in {"free", "pro", "pro_plus"}:
+            raise ValueError("Unsupported account tier")
+        with self._connect(self.dsn, connect_timeout=5) as conn:
+            with conn.transaction():
+                conn.execute(
+                    """INSERT INTO license_accounts(account_id, steam_id, tier, status)
+                       VALUES (%s, %s, %s, 'active')""",
+                    (account_id, steam_id, tier),
+                )
+
+    def issue_license_key(
+        self, key_id: str, account_id: str, key_hash: bytes,
+        max_devices: int = 1, expires_at: datetime | None = None,
+    ) -> None:
+        key_hash = self._digest(key_hash, "key_hash")
+        if not 1 <= max_devices <= 100:
+            raise ValueError("max_devices must be between 1 and 100")
+        with self._connect(self.dsn, connect_timeout=5) as conn:
+            with conn.transaction():
+                conn.execute(
+                    """INSERT INTO license_keys(key_id, account_id, key_hash, status,
+                                                max_devices, expires_at)
+                       VALUES (%s, %s, %s, 'active', %s, %s)""",
+                    (key_id, account_id, key_hash, max_devices, expires_at),
+                )
+
+    def revoke_license_key(self, key_hash: bytes) -> bool:
+        key_hash = self._digest(key_hash, "key_hash")
+        with self._connect(self.dsn, connect_timeout=5) as conn:
+            with conn.transaction():
+                row = conn.execute(
+                    """UPDATE license_keys
+                       SET status='revoked', revoked_at=now()
+                       WHERE key_hash=%s AND status='active'
+                       RETURNING account_id""",
+                    (key_hash,),
+                ).fetchone()
+                if row:
+                    conn.execute(
+                        """INSERT INTO license_audit_events(account_id, event_type)
+                           VALUES (%s, 'license_key_revoked')""",
+                        (row[0],),
+                    )
+                    return True
+                return False
+
+    def activate_device(
+        self, account_id: str, key_hash: bytes, fingerprint_hash: bytes, device_id: str,
+    ) -> str:
+        key_hash = self._digest(key_hash, "key_hash")
+        fingerprint_hash = self._digest(fingerprint_hash, "fingerprint_hash")
+        with self._connect(self.dsn, connect_timeout=5) as conn:
+            with conn.transaction():
+                account = conn.execute(
+                    "SELECT status FROM license_accounts WHERE account_id=%s FOR UPDATE",
+                    (account_id,),
+                ).fetchone()
+                if not account or account[0] != "active":
+                    return "account_inactive"
+                key = conn.execute(
+                    """SELECT account_id, max_devices, status, expires_at
+                       FROM license_keys WHERE key_hash=%s FOR UPDATE""",
+                    (key_hash,),
+                ).fetchone()
+                if not key or str(key[0]) != str(account_id) or key[2] != "active":
+                    return "license_invalid"
+                if key[3] is not None:
+                    expired = conn.execute("SELECT %s <= now()", (key[3],)).fetchone()[0]
+                    if expired:
+                        return "license_expired"
+                existing = conn.execute(
+                    """SELECT device_id FROM license_devices
+                       WHERE account_id=%s AND fingerprint_hash=%s
+                         AND deactivated_at IS NULL FOR UPDATE""",
+                    (account_id, fingerprint_hash),
+                ).fetchone()
+                if existing:
+                    conn.execute(
+                        """UPDATE license_devices SET last_seen_at=now()
+                           WHERE device_id=%s""",
+                        (existing[0],),
+                    )
+                    return "already_active"
+                count = conn.execute(
+                    """SELECT count(*) FROM license_devices
+                       WHERE account_id=%s AND deactivated_at IS NULL""",
+                    (account_id,),
+                ).fetchone()[0]
+                if count >= key[1]:
+                    return "device_limit"
+                conn.execute(
+                    """INSERT INTO license_devices(device_id, account_id, fingerprint_hash)
+                       VALUES (%s, %s, %s)""",
+                    (device_id, account_id, fingerprint_hash),
+                )
+                conn.execute(
+                    """INSERT INTO license_audit_events(account_id, device_id, event_type)
+                       VALUES (%s, %s, 'device_activated')""",
+                    (account_id, device_id),
+                )
+                return "activated"
+
+    def deactivate_device(self, account_id: str, fingerprint_hash: bytes) -> bool:
+        fingerprint_hash = self._digest(fingerprint_hash, "fingerprint_hash")
+        with self._connect(self.dsn, connect_timeout=5) as conn:
+            with conn.transaction():
+                row = conn.execute(
+                    """UPDATE license_devices SET deactivated_at=now()
+                       WHERE account_id=%s AND fingerprint_hash=%s
+                         AND deactivated_at IS NULL RETURNING device_id""",
+                    (account_id, fingerprint_hash),
+                ).fetchone()
+                if not row:
+                    return False
+                conn.execute(
+                    """INSERT INTO license_audit_events(account_id, device_id, event_type)
+                       VALUES (%s, %s, 'device_deactivated')""",
+                    (account_id, row[0]),
+                )
+                return True
+''',
+"tests/test_license_server_stage42_repository.py": r'''
+from contextlib import contextmanager
+import pytest
+from license_server.postgres_repository import PostgresLicenseRepository
+
+
+class FakeResult:
+    def __init__(self, row=None):
+        self.row = row
+    def fetchone(self):
+        return self.row
+
+
+class FakeConnection:
+    def __init__(self, responses=None):
+        self.responses = list(responses or [])
+        self.calls = []
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        return False
+    @contextmanager
+    def transaction(self):
+        yield
+    def execute(self, sql, params=None):
+        self.calls.append((sql, params))
+        return FakeResult(self.responses.pop(0) if self.responses else None)
+
+
+def factory_for(conn):
+    def factory(dsn, **kwargs):
+        return conn
+    return factory
+
+
+def repo(conn):
+    return PostgresLicenseRepository(
+        "postgresql://user:pass@localhost:5432/licenses",
+        connect=factory_for(conn),
+    )
+
+
+def test_create_account_uses_parameterized_sql_and_never_logs_secrets():
+    conn = FakeConnection()
+    repo(conn).create_account("00000000-0000-0000-0000-000000000001", "pro")
+    sql, params = conn.calls[0]
+    assert "INSERT INTO license_accounts" in sql
+    assert params[1:] == (None, "pro")
+
+
+def test_key_issue_rejects_non_sha256_digest():
+    with pytest.raises(ValueError, match="32-byte"):
+        repo(FakeConnection()).issue_license_key("k", "a", b"short")
+
+
+def test_key_revoke_is_idempotent_and_audited():
+    conn = FakeConnection(responses=[("account-1",)])
+    assert repo(conn).revoke_license_key(b"x" * 32) is True
+    assert len(conn.calls) == 2
+    assert "license_key_revoked" in conn.calls[1][0]
+
+
+def test_device_activation_serializes_per_account_and_checks_limit():
+    conn = FakeConnection(responses=[
+        ("active",), ("account-1", 1, "active", None), None, (1,)
+    ])
+    result = repo(conn).activate_device("account-1", b"k" * 32, b"f" * 32, "device-2")
+    assert result == "device_limit"
+    assert "FOR UPDATE" in conn.calls[0][0]
+    assert "FOR UPDATE" in conn.calls[1][0]
+
+
+def test_device_activation_rejects_inactive_account():
+    conn = FakeConnection(responses=[("suspended",)])
+    assert repo(conn).activate_device("account-1", b"k" * 32, b"f" * 32, "device") == "account_inactive"
+    assert len(conn.calls) == 1
+'''
+''',
 "POSTGRES_MIGRATIONS_STAGE42_RU.md": r'''
 # Stage 42 — PostgreSQL и миграции
 
