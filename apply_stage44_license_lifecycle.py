@@ -721,12 +721,12 @@ if manager_path.is_file():
     if old_expiry in manager:
         manager = manager.replace(old_expiry, new_expiry, 1)
 
-    init_anchor = "        self.last_seen_at = None\\n        self.token = None\\n"
-    init_replacement = "        self.last_seen_at = None\\n        self.expiry_notice_shown_for = None\\n        self.token = None\\n"
+    init_anchor = "        self.last_seen_at = None\n        self.token = None\n"
+    init_replacement = "        self.last_seen_at = None\n        self.expiry_notice_shown_for = None\n        self.token = None\n"
     if init_anchor in manager:
         manager = manager.replace(init_anchor, init_replacement, 1)
-    cache_anchor = "        self.last_seen_at = last_seen if type(last_seen) is int else None\\n"
-    cache_replacement = cache_anchor + "        notice_key = record.get(\\"expiry_notice_shown_for\\")\\n        self.expiry_notice_shown_for = notice_key if isinstance(notice_key, str) else None\\n"
+    cache_anchor = "        self.last_seen_at = last_seen if type(last_seen) is int else None\n"
+    cache_replacement = cache_anchor + "        notice_key = record.get(\\"expiry_notice_shown_for\\")\n        self.expiry_notice_shown_for = notice_key if isinstance(notice_key, str) else None\n"
     if cache_anchor in manager and "self.expiry_notice_shown_for = notice_key" not in manager:
         manager = manager.replace(cache_anchor, cache_replacement, 1)
     save_anchor = '''            "last_seen_at": self.last_seen_at,
@@ -736,12 +736,12 @@ if manager_path.is_file():
         })'''
     if save_anchor in manager:
         manager = manager.replace(save_anchor, save_replacement, 1)
-    clear_anchor = "        self.last_seen_at = None\\n        try:\\n            self.cache_path.unlink"
-    clear_replacement = "        self.last_seen_at = None\\n        self.expiry_notice_shown_for = None\\n        try:\\n            self.cache_path.unlink"
+    clear_anchor = "        self.last_seen_at = None\n        try:\n            self.cache_path.unlink"
+    clear_replacement = "        self.last_seen_at = None\n        self.expiry_notice_shown_for = None\n        try:\n            self.cache_path.unlink"
     if clear_anchor in manager:
         manager = manager.replace(clear_anchor, clear_replacement, 1)
     if "def claim_expiry_notice(self)" not in manager:
-        allows_anchor = "    def allows(self, feature: str) -> bool:\\n        return self.entitlement.allows(feature)\\n"
+        allows_anchor = "    def allows(self, feature: str) -> bool:\n        return self.entitlement.allows(feature)\n"
         claim_method = '''    def claim_expiry_notice(self) -> str | None:
         """Return each expiry reminder once per token expiry and threshold."""
         notice = self.entitlement.renewal_notice
