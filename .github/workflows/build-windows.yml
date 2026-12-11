@@ -26,6 +26,9 @@ on:
       - "apply_stage42_sqlite_import.py"
       - "apply_stage43_operations.py"
       - "apply_stage44_license_lifecycle.py"
+      - "apply_stage45_license_entitlement_link.py"
+      - "tests/test_license_server_stage45_entitlement_link.py"
+      - "STAGE45_LICENSE_ENTITLEMENT_LINK_RU.md"
       - "audit_stage42_sqlite_schema.py"
       - "stage41_source_patch_minimal.tar.gz.b64"
       - "apply_stage38_player_analytics.py"
@@ -267,6 +270,16 @@ jobs:
           python -m py_compile intelligence_engine/license_manager.py tests/test_license_manager_stage44_expiry.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q tests/test_license_manager_stage44_expiry.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Apply Stage 45 subscription-to-license linking
+        shell: pwsh
+        run: |
+          python apply_stage45_license_entitlement_link.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile license_server/subscriptions.py license_server/subscription_store.py license_server/subscription_service.py tests/test_license_server_stage45_entitlement_link.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q tests/test_license_server_stage45_entitlement_link.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
