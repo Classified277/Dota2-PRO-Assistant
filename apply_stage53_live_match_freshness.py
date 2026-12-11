@@ -55,5 +55,6 @@ tests = Path("tests/test_live_match_sync_stage36.py")
 test_source = tests.read_text(encoding="utf-8")
 # Legacy GEP fixtures without an observation timestamp are intentionally expired.
 test_source = test_source.replace('assert merged["sources"] == ["GEP"]', 'assert merged["sources"] == []')
+test_source = test_source.replace('assert "Puck" not in merged["known_enemy_heroes"]', 'assert "Puck" not in merged.get("known_enemy_heroes", [])')
 tests.write_text(test_source, encoding="utf-8")
 print("Stage 53 live-match provider freshness patch applied.")
