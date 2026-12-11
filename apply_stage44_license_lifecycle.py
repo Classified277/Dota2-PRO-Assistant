@@ -653,6 +653,6 @@ Timestamp должен быть в пределах 300 секунд от вре
 if deployment_doc.is_file():
     current = deployment_doc.read_text(encoding="utf-8")
     if "## Stage 44 — подписки и платёжные webhook" not in current:
-        deployment_doc.write_text(current.rstrip() + "\\n\\n" + webhook_docs.strip() + "\\n", encoding="utf-8")
+        deployment_doc.write_text(current.rstrip() + "\n\n" + webhook_docs.strip() + "\n", encoding="utf-8")
 
 print("Stage 44 subscription lifecycle module, tests and documentation generated.")
