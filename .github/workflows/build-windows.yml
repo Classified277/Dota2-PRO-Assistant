@@ -19,6 +19,8 @@ on:
       - "apply_stage40_license_server.py"
       - "apply_stage40_container_hardening.py"
       - "apply_stage40_windows_compat.py"
+      - "apply_stage41_api_hardening.py"
+      - "stage41_source_patch.tar.gz.b64"
       - "apply_stage38_player_analytics.py"
       - "apply_stage39_integration_diagnostics.py"
 
@@ -201,6 +203,14 @@ jobs:
           python apply_stage40_container_hardening.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m compileall -q license_server
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Apply Stage 41 License API hardening
+        shell: pwsh
+        run: |
+          python apply_stage41_api_hardening.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m compileall -q license_server tests/test_license_server_stage41.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
