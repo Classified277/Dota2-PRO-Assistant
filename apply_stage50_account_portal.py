@@ -11,6 +11,12 @@ def build_account_overview(account_id: str, subscription: Subscription | None,
     if not isinstance(account_id, str) or not account_id or type(now) is not int:
         raise ValueError("invalid account overview input")
     effective = feature_tier(subscription, now)
+    if subscription and (not subscription.license_id or not license_record):
+        effective = "free"
+    if subscription and license_record and license_record.get("tier") != subscription.tier:
+        effective = "free"
+    if not subscription:
+        effective = "free"
     license_view = None
     if license_record:
         status = str(license_record.get("status", "invalid"))
