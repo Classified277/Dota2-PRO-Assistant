@@ -103,7 +103,7 @@ jobs:
               anchor = "from intelligence_engine.overwolf_dota import"
               if anchor not in source:
                   raise SystemExit("Cannot find the Overwolf import anchor before Stage 35.")
-              source = source.replace(anchor, required + "\\n" + anchor, 1)
+              source = source.replace(anchor, required + chr(10) + anchor, 1)
           path.write_text(source, encoding="utf-8")
           print("Prepared stable Stage 35/36 import anchors.")
           '@ | Set-Content -Path "$env:RUNNER_TEMP\prepare_overwolf_imports.py" -Encoding utf8
