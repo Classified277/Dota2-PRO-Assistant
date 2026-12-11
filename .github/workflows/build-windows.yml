@@ -15,6 +15,7 @@ on:
       - "apply_stage37_replay_analyzer.py"
       - "apply_stage38_player_analytics.py"
       - "apply_stage39_license_foundation.py"
+      - "apply_stage39_license_key_label.py"
       - "apply_stage38_player_analytics.py"
       - "apply_stage39_integration_diagnostics.py"
 
@@ -159,6 +160,14 @@ jobs:
         shell: pwsh
         run: |
           python apply_stage39_license_foundation.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile app.py intelligence_engine/license_manager.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Apply Stage 39 non-production public key label
+        shell: pwsh
+        run: |
+          python apply_stage39_license_key_label.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m py_compile app.py intelligence_engine/license_manager.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
