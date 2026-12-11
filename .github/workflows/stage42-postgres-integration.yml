@@ -16,6 +16,7 @@ on:
       - "apply_stage42_runtime_store.py"
       - "apply_stage42_runtime_tests.py"
       - "apply_stage42_sqlite_import.py"
+      - "apply_stage43_operations.py"
       - ".github/workflows/stage42-postgres-integration.yml"
 
 permissions:
@@ -109,6 +110,12 @@ jobs:
 
       - name: Add guarded SQLite import utility
         run: python apply_stage42_sqlite_import.py
+
+      - name: Apply Stage 43 operational safety tools
+        run: |
+          python apply_stage43_operations.py
+          python -m py_compile license_server/ops.py tests/test_license_server_stage43_ops.py
+          python -m pytest -q tests/test_license_server_stage43_ops.py
 
       - name: Install license server dependencies
         run: |
