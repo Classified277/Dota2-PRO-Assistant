@@ -917,7 +917,6 @@ if app_path.is_file():
         "    def performance_loaded(self,matches):\n": '        if not self._require_feature("player_analytics", "Player Analytics"): return\n',
         "    def load_enemy(self):\n": '        if not self._require_feature("advanced_enemy_intelligence", "Enemy Intelligence"): return\n',
         "    def enemy_loaded(self,data):\n": '        if not self._require_feature("advanced_enemy_intelligence", "Enemy Intelligence"): return\n',
-        "    def scan_enemy_pick_region(self):\n": '        if not self._require_feature("advanced_enemy_intelligence", "Enemy Intelligence"): return\n',
         "    def online_match_loaded(self,data):\n": '        if not self._require_feature("replay_analyzer", "Replay Analyzer"): return\n',
     }
     for method_anchor, guard in guards.items():
@@ -927,11 +926,19 @@ if app_path.is_file():
             app_source = app_source.replace(method_anchor, method_anchor + guard, 1)
 
     live_anchor = '        snapshot = self._live_player_telemetry.snapshot()\n'
-    live_guard = '        if not self._require_feature("live_player_intelligence", "Live Player Intelligence"):\n            label.setText("LIVE PLAYER INTELLIGENCE доступен в PRO. Базовый игровой оверлей остаётся бесплатным.")\n            return\n'
+    live_guard = '        if not self.license_manager.allows("live_player_intelligence"):\n            label.setText("LIVE PLAYER INTELLIGENCE доступен в PRO. Базовый игровой оверлей остаётся бесплатным.")\n            return\n'
     if live_guard.strip() not in app_source:
         if live_anchor not in app_source:
             raise SystemExit("Stage 44 live player gate anchor missing")
         app_source = app_source.replace(live_anchor, live_guard + live_anchor, 1)
+
+
+    scan_anchor = "    def scan_enemy_pick_region(self):\\n"
+    scan_guard = '        if not self.license_manager.allows("advanced_enemy_intelligence"):\\n            if hasattr(self, "screen_pick_status"): self.screen_pick_status.setText("Распознавание пиков доступно в PRO.")\\n            return\\n'
+    if scan_guard.strip() not in app_source:
+        if scan_anchor not in app_source:
+            raise SystemExit("Stage 44 enemy scan gate anchor missing")
+        app_source = app_source.replace(scan_anchor, scan_anchor + scan_guard, 1)
 
     enemy_anchor = '''        if live_enemy_view is not None:
             live_enemy_view.setPlainText(format_live_enemy_intelligence(snapshot))
