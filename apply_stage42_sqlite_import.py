@@ -329,6 +329,13 @@ def test_import_rejects_merge_into_nonempty_postgres(tmp_path):
 ''',
 }
 
+doc = ROOT / "POSTGRES_MIGRATIONS_STAGE42_RU.md"
+if doc.is_file():
+    current = doc.read_text(encoding="utf-8")
+    section = "\n\n## Перенос существующей SQLite-базы\n\nПеренос выполняется вручную и только после остановки License API и создания отдельной резервной копии SQLite-файла. Сначала примените миграции PostgreSQL, затем выполните:\n\n    python -m license_server.sqlite_import ./license_server_data/licenses.sqlite3\n\nИмпорт открывает SQLite только для чтения, проверяет целостность и обязательные таблицы, переносит хеши ключей, устройства, лимиты и аудит одной транзакцией. Секретные исходные ключи в SQLite не хранятся и не экспортируются. Повторный импорт того же снимка распознаётся по SHA-256. Если целевые таблицы PostgreSQL уже содержат данные, импорт откажется выполнять неявное объединение. Для нового снимка или слияния сначала требуется отдельный проверенный план миграции.\n"
+    if "## Перенос существующей SQLite-базы" not in current:
+        doc.write_text(current.rstrip() + section, encoding="utf-8")
+
 for rel, content in FILES.items():
     target = ROOT / rel
     target.parent.mkdir(parents=True, exist_ok=True)
