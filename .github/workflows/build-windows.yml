@@ -16,6 +16,7 @@ on:
       - "apply_stage38_player_analytics.py"
       - "apply_stage39_license_foundation.py"
       - "apply_stage39_license_key_label.py"
+      - "apply_stage40_license_server.py"
       - "apply_stage38_player_analytics.py"
       - "apply_stage39_integration_diagnostics.py"
 
@@ -172,6 +173,16 @@ jobs:
           python -m py_compile app.py intelligence_engine/license_manager.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Apply Stage 40 online license server and client integration
+        shell: pwsh
+        run: |
+          python apply_stage40_license_server.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r license_server/requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile app.py intelligence_engine/license_manager.py license_server/*.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Validate source and enforce local-only statistics
         shell: pwsh
         run: |
@@ -293,6 +304,19 @@ jobs:
           Copy-Item "OVERWOLF_INTEGRATION_RU.md" "dist/Overwolf/"
           Copy-Item "README_RU.md" "dist/Overwolf/"
           Compress-Archive -Path "dist/Overwolf/*" -DestinationPath "dist/Dota2PROAssistant-Overwolf-v5.1.0-beta.1.zip" -Force
+
+      - name: Package license server deployment bundle
+        shell: pwsh
+        run: |
+          $dest = "dist/LicenseServer"
+          if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
+          New-Item -ItemType Directory -Path "$dest/license_server" -Force | Out-Null
+          New-Item -ItemType Directory -Path "$dest/intelligence_engine" -Force | Out-Null
+          Copy-Item "license_server/*" "$dest/license_server/" -Recurse -Force
+          Copy-Item "intelligence_engine/*" "$dest/intelligence_engine/" -Recurse -Force
+          Copy-Item "LICENSE_SERVER_DEPLOYMENT_RU.md" "$dest/"
+          Copy-Item "SECURITY_MODEL_RU.md" "$dest/"
+          Compress-Archive -Path "$dest/*" -DestinationPath "dist/Dota2PROAssistant-LicenseServer-v5.1.0-beta.1.zip" -Force
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
