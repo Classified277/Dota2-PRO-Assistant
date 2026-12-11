@@ -26,6 +26,7 @@ on:
       - "apply_stage50_account_portal.py"
       - "tests/test_license_server_stage50_account_portal.py"
       - "STAGE50_ACCOUNT_PORTAL_API_RU.md"
+      - "STAGE51_RELEASE_CANDIDATE_CHECKLIST_RU.md"
       - "tests/test_license_server_stage49_steam_routes.py"
       - "STAGE49_STEAM_LOGIN_API_RU.md"
       - "tests/test_license_server_stage48_steam_openid.py"
@@ -211,13 +212,13 @@ jobs:
           python -m compileall -q license_server tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py tests/test_license_server_stage42_sqlite_import.py
           python -m pytest -q tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py tests/test_license_server_stage42_sqlite_import.py
 
-      - name: Create Stage 46 source backup
-        run: git archive --format=zip --output "$RUNNER_TEMP/Dota2PROAssistant_5.1.0-beta.1_Stage46_Source.zip" HEAD
+      - name: Create Stage 51 source backup
+        run: git archive --format=zip --output "$RUNNER_TEMP/Dota2PROAssistant_5.1.0-beta.1_Stage51_Source.zip" HEAD
 
-      - name: Upload Stage 46 source backup
+      - name: Upload Stage 51 source backup
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Stage46-Source
-          path: ${{ runner.temp }}/Dota2PROAssistant_5.1.0-beta.1_Stage46_Source.zip
+          name: Dota2PROAssistant-Stage51-Source
+          path: ${{ runner.temp }}/Dota2PROAssistant_5.1.0-beta.1_Stage51_Source.zip
           if-no-files-found: error
           retention-days: 30
