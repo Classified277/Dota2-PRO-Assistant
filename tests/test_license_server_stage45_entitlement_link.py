@@ -40,6 +40,7 @@ def test_sqlite_webhook_fails_closed_without_runtime_license_table(tmp_path):
             event_type="payment.succeeded", now=100, tier="pro",
             period_seconds=100, license_id="missing")
 
+@pytest.mark.skipif(not os.environ.get('LICENSE_SERVER_DATABASE_URL'), reason='PostgreSQL integration runs in the dedicated CI job')
 def test_postgres_webhook_updates_real_runtime_license_and_revokes_it():
     url = os.environ["LICENSE_SERVER_DATABASE_URL"]
     licenses = PostgresLicenseStore(url, b"p" * 32)
