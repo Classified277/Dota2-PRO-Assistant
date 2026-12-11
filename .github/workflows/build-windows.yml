@@ -330,6 +330,15 @@ jobs:
           if (!(Test-Path "overwolf-prototype/index.html")) { throw "Overwolf entry point missing" }
           if (!(Test-Path "overwolf-prototype/main.js")) { throw "Overwolf event bridge missing" }
 
+      - name: Upload temporary application source for expiry UI review
+        uses: actions/upload-artifact@v4
+        with:
+          name: expiry-ui-source-inspection
+          path: |
+            app.py
+            intelligence_engine/license_manager.py
+          retention-days: 1
+
       - name: Build standalone EXE
         shell: pwsh
         run: |
