@@ -362,6 +362,7 @@ jobs:
           python -m pytest -q tests/test_license_manager_none_expiry_hotfix.py tests/test_license_manager_stage39.py tests/test_license_manager_online_stage40.py tests/test_license_manager_stage44_expiry.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Re-run Stage 52 after persisting the generated helper into dota_install.py.
       - name: Apply Stage 52 GSI setup reliability
         shell: pwsh
         run: |
