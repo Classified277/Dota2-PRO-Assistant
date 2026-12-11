@@ -307,7 +307,8 @@ class SubscriptionStore:
                     raise
         with self._connect_pg() as db:
             with db.transaction():
-                db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (account_id,))
+                db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("event:" + event_id,))
+                db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("account:" + account_id,))
                 prior = db.execute("SELECT payload_sha256 FROM subscription_payment_events WHERE event_id=%s",
                                    (event_id,)).fetchone()
                 if prior:
