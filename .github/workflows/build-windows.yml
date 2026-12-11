@@ -434,18 +434,18 @@ jobs:
           Copy-Item "SECURITY_MODEL_RU.md" "$dest/"
           Compress-Archive -Path "$dest/*" -DestinationPath "dist/Dota2PROAssistant-LicenseServer-v5.1.0-beta.1.zip" -Force
 
-      - name: Create full Stage 44 source backup
+      - name: Create full Stage 46 source backup
         shell: pwsh
         run: |
-          git archive --format=zip --output "dist/Dota2PROAssistant_5.1.0-beta.1_Stage44_Source.zip" HEAD
+          git archive --format=zip --output "dist/Dota2PROAssistant_5.1.0-beta.1_Stage46_Source.zip" HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "dist/Dota2PROAssistant_5.1.0-beta.1_Stage44_Source.zip")) { throw "Source backup ZIP was not created." }
+          if (!(Test-Path "dist/Dota2PROAssistant_5.1.0-beta.1_Stage46_Source.zip")) { throw "Source backup ZIP was not created." }
 
-      - name: Upload Stage 44 source backup
+      - name: Upload Stage 46 source backup
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Stage44-Source
-          path: dist/Dota2PROAssistant_5.1.0-beta.1_Stage44_Source.zip
+          name: Dota2PROAssistant-Stage46-Source
+          path: dist/Dota2PROAssistant_5.1.0-beta.1_Stage46_Source.zip
           if-no-files-found: error
           retention-days: 30
 
