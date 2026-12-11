@@ -275,14 +275,18 @@ def verify_hmac_webhook(raw_body: bytes, *, event_id: str, timestamp: str,
                         tolerance_seconds: int = 300) -> dict:
     if not isinstance(raw_body, bytes) or not raw_body or len(raw_body) > 256 * 1024:
         raise ValueError("invalid webhook body")
-    if not event_id or len(event_id) > 200 or not timestamp.isdigit():
+    if (not isinstance(event_id, str) or not event_id or len(event_id) > 200
+            or any(ch.isspace() for ch in event_id)
+            or not isinstance(timestamp, str) or not timestamp.isascii() or not timestamp.isdigit()
+            or not isinstance(signature, str) or type(now) is not int
+            or type(tolerance_seconds) is not int or tolerance_seconds < 1):
         raise ValueError("invalid webhook metadata")
     if not isinstance(secret, bytes) or len(secret) < 32:
         raise ValueError("webhook secret must contain at least 32 bytes")
     event_time = int(timestamp)
     if abs(now - event_time) > tolerance_seconds:
         raise PermissionError("webhook timestamp outside allowed tolerance")
-    signed = timestamp.encode("ascii") + b"." + raw_body
+    signed = timestamp.encode("ascii") + b"." + event_id.encode("utf-8") + b"." + raw_body
     expected = hmac.new(secret, signed, hashlib.sha256).hexdigest()
     supplied = signature.removeprefix("sha256=")
     if not hmac.compare_digest(expected, supplied):
@@ -348,7 +352,7 @@ def test_notification_delivery_claim_is_once_only(tmp_path):
 
 def test_webhook_signature_timestamp_and_payload():
     secret=b"s"*32; body=json.dumps({"type":"payment.succeeded"}).encode(); ts="1000"
-    sig=hmac.new(secret,ts.encode()+b"."+body,hashlib.sha256).hexdigest()
+    sig=hmac.new(secret,ts.encode()+b"."+b"evt-1"+b"."+body,hashlib.sha256).hexdigest()
     assert verify_hmac_webhook(body,event_id="evt-1",timestamp=ts,signature="sha256="+sig,
                                secret=secret,now=1000)["type"]=="payment.succeeded"
     with pytest.raises(PermissionError):
