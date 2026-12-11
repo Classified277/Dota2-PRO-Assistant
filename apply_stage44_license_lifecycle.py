@@ -1009,9 +1009,11 @@ if app_path.is_file():
         "    def online_match_loaded(self,data):\n": '        if not self._require_feature("replay_analyzer", "Replay Analyzer"): return\n',
     }
     for method_anchor, guard in guards.items():
-        if guard.strip() not in app_source:
-            if method_anchor not in app_source:
-                raise SystemExit("Stage 44 feature gate method anchor missing: " + method_anchor.strip())
+        method_position = app_source.find(method_anchor)
+        if method_position < 0:
+            raise SystemExit("Stage 44 feature gate method anchor missing: " + method_anchor.strip())
+        method_prefix = app_source[method_position:method_position + 500]
+        if guard.strip() not in method_prefix:
             app_source = app_source.replace(method_anchor, method_anchor + guard, 1)
 
     live_anchor = '        snapshot = self._live_player_telemetry.snapshot()\n'
