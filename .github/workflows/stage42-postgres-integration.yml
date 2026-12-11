@@ -146,3 +146,14 @@ jobs:
         run: |
           python -m compileall -q license_server tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py tests/test_license_server_stage42_sqlite_import.py
           python -m pytest -q tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py tests/test_license_server_stage42_sqlite_import.py
+
+      - name: Create Stage 44 source backup
+        run: git archive --format=zip --output "$RUNNER_TEMP/Dota2PROAssistant_5.1.0-beta.1_Stage44_Source.zip" HEAD
+
+      - name: Upload Stage 44 source backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dota2PROAssistant-Stage44-Source
+          path: ${{ runner.temp }}/Dota2PROAssistant_5.1.0-beta.1_Stage44_Source.zip
+          if-no-files-found: error
+          retention-days: 30
