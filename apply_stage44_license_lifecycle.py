@@ -527,8 +527,8 @@ def make_token(now, expires_at):
     payload = {
         "schema_version": 1, "tier": "pro_plus", "license_id": "lic-stage44",
         "device_id": "d" * 32, "issued_at": now - 60,
-        "refresh_after": now + 3600,
-        "offline_grace_until": min(expires_at, now + 3600 + 72 * 3600),
+        "refresh_after": min(now + 3600, expires_at),
+        "offline_grace_until": min(expires_at, min(now + 3600, expires_at) + 72 * 3600),
         "expires_at": expires_at,
     }
     token = build_token_for_test(payload, private, "stage44-test")
