@@ -462,7 +462,6 @@ def test_device_activation_rejects_inactive_account():
     conn = FakeConnection(responses=[("suspended",)])
     assert repo(conn).activate_device("account-1", b"k" * 32, b"f" * 32, "device") == "account_inactive"
     assert len(conn.calls) == 1
-'''
 ''',
 "POSTGRES_MIGRATIONS_STAGE42_RU.md": r'''
 # Stage 42 — PostgreSQL и миграции
