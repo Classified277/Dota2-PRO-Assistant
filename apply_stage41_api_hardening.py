@@ -4,8 +4,8 @@ import base64, hashlib, io, tarfile
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent
-B64_PATH = ROOT / "stage41_source_patch.tar.gz.b64"
-EXPECTED_SHA256 = "7d66c2e991db6d5122823e2537ddca325e264861590c6e5b56f32c7a11fad12c"
+B64_PATH = ROOT / "stage41_source_patch_minimal.tar.gz.b64"
+EXPECTED_SHA256 = "6d20be0e0ea72b73bb45445ecfb8885630dc319dc60a38bf0177fa9f855ef1b5"
 raw = base64.b64decode(B64_PATH.read_text(encoding="ascii").strip(), validate=True)
 actual = hashlib.sha256(raw).hexdigest()
 if actual != EXPECTED_SHA256:
