@@ -731,7 +731,7 @@ if manager_path.is_file():
     if init_anchor in manager:
         manager = manager.replace(init_anchor, init_replacement, 1)
     cache_anchor = "        self.last_seen_at = last_seen if type(last_seen) is int else None\n"
-    cache_replacement = cache_anchor + "        notice_key = record.get(\\"expiry_notice_shown_for\\")\n        self.expiry_notice_shown_for = notice_key if isinstance(notice_key, str) else None\n"
+    cache_replacement = cache_anchor + "        notice_key = record.get('expiry_notice_shown_for')\n        self.expiry_notice_shown_for = notice_key if isinstance(notice_key, str) else None\n"
     if cache_anchor in manager and "self.expiry_notice_shown_for = notice_key" not in manager:
         manager = manager.replace(cache_anchor, cache_replacement, 1)
     save_anchor = '''            "last_seen_at": self.last_seen_at,
