@@ -30,6 +30,9 @@ on:
       - "apply_stage46_license_ownership.py"
       - "apply_stage47_account_sessions.py"
       - "apply_stage48_steam_openid.py"
+      - "apply_stage49_steam_login_api.py"
+      - "tests/test_license_server_stage49_steam_routes.py"
+      - "STAGE49_STEAM_LOGIN_API_RU.md"
       - "tests/test_license_server_stage48_steam_openid.py"
       - "STAGE48_STEAM_OPENID_RU.md"
       - "tests/test_license_server_stage47_accounts.py"
@@ -318,6 +321,16 @@ jobs:
           python -m py_compile license_server/accounts.py license_server/steam_openid.py tests/test_license_server_stage48_steam_openid.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q tests/test_license_server_stage48_steam_openid.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Apply Stage 49 Steam login API
+        shell: pwsh
+        run: |
+          python apply_stage49_steam_login_api.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile license_server/app.py license_server/steam_openid.py tests/test_license_server_stage49_steam_routes.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q tests/test_license_server_stage49_steam_routes.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
