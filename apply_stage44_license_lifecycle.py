@@ -561,6 +561,14 @@ def test_expiry_notice_claim_is_once_per_expiry_threshold(tmp_path, monkeypatch)
     assert manager.claim_expiry_notice()=="expired"
     assert manager.claim_expiry_notice() is None
 
+def test_free_tier_excludes_all_paid_feature_entitlements():
+    from intelligence_engine.license_manager import features_for_tier
+    free=set(features_for_tier("free"))
+    pro=set(features_for_tier("pro"))
+    assert "basic_draft" in free and "game_overlay" in free
+    assert "replay_analyzer" not in free and "team_draft" not in free
+    assert "replay_analyzer" in pro and "team_draft" in pro
+
 def test_exact_expiry_boundary_removes_paid_tier():
     now=2_000_000
     token, keys=make_token(now,now)
@@ -857,7 +865,16 @@ if app_path.is_file():
     if "self._show_license_lifecycle_notice()" not in app_source:
         if show_anchor not in app_source:
             raise SystemExit("Stage 44 app startup notice anchor missing")
-        app_source = app_source.replace(show_anchor, show_anchor + "        self._show_license_lifecycle_notice()\n", 1)
+        app_source = app_source.replace(
+            show_anchor,
+            show_anchor
+            + "        self._show_license_lifecycle_notice()\n"
+            + "        self._license_watch_timer = QTimer(self)\n"
+            + "        self._license_watch_timer.setInterval(60000)\n"
+            + "        self._license_watch_timer.timeout.connect(self._check_license_lifecycle)\n"
+            + "        self._license_watch_timer.start()\n",
+            1,
+        )
     method_anchor = "    def _refresh_license_status_label(self):\n"
     notice_method = '''    def _show_license_lifecycle_notice(self):
         manager = getattr(self, "license_manager", None)
@@ -883,6 +900,29 @@ if app_path.is_file():
         if refresh_anchor not in app_source:
             raise SystemExit("Stage 44 app license status refresh anchor missing")
         app_source = app_source.replace(refresh_anchor, refresh_replacement, 1)
+
+    check_method = '''    def _check_license_lifecycle(self):
+        manager = getattr(self, "license_manager", None)
+        if manager is None:
+            return
+        previous_tier = manager.entitlement.tier
+        try:
+            updated = manager.refresh()
+        except (OSError, ValueError, TypeError):
+            return
+        self._refresh_license_status_label()
+        self._show_license_lifecycle_notice()
+        if previous_tier in ("pro", "pro_plus") and updated.tier == "free" and updated.status == "refresh_required":
+            self.statusBar().showMessage(
+                "Нужна онлайн-проверка лицензии. PRO временно приостановлен; подключись к серверу в Настройках.",
+                15000,
+            )
+
+'''
+    if "def _check_license_lifecycle(self)" not in app_source:
+        if gate_anchor not in app_source:
+            raise SystemExit("Stage 44 license timer method anchor missing")
+        app_source = app_source.replace(gate_anchor, check_method + gate_anchor, 1)
 
     gate_anchor = '    def _show_license_lifecycle_notice(self):\n'
     gate_method = '''    def _require_feature(self, feature: str, feature_label: str) -> bool:
@@ -939,6 +979,16 @@ if app_path.is_file():
         if scan_anchor not in app_source:
             raise SystemExit("Stage 44 enemy scan gate anchor missing")
         app_source = app_source.replace(scan_anchor, scan_anchor + scan_guard, 1)
+
+
+    page_enemy_anchor = '        self.enemy_live_result.setPlainText(format_live_enemy_intelligence(getattr(self, "_gep_live_match", {})))\\n'
+    page_enemy_replacement = '''        if self.license_manager.allows("advanced_enemy_intelligence"):
+            self.enemy_live_result.setPlainText(format_live_enemy_intelligence(getattr(self, "_gep_live_match", {})))
+        else:
+            self.enemy_live_result.setPlainText("LIVE ENEMY INTELLIGENCE доступен в PRO. Базовые функции Dota 2 остаются доступны в FREE.")
+'''
+    if page_enemy_anchor in app_source:
+        app_source = app_source.replace(page_enemy_anchor, page_enemy_replacement, 1)
 
     enemy_anchor = '''        if live_enemy_view is not None:
             live_enemy_view.setPlainText(format_live_enemy_intelligence(snapshot))
