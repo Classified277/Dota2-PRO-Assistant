@@ -23,6 +23,7 @@ on:
       - "apply_stage42_postgres_foundation.py"
       - "apply_stage42_runtime_store.py"
       - "apply_stage42_runtime_tests.py"
+      - "apply_stage42_sqlite_import.py"
       - "audit_stage42_sqlite_schema.py"
       - "stage41_source_patch_minimal.tar.gz.b64"
       - "apply_stage38_player_analytics.py"
@@ -226,11 +227,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python apply_stage42_runtime_tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python apply_stage42_sqlite_import.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install -r license_server/requirements.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m compileall -q license_server tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py
+          python -m compileall -q license_server tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py tests/test_license_server_stage42_sqlite_import.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest -q tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py
+          python -m pytest -q tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py tests/test_license_server_stage42_sqlite_import.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python audit_stage42_sqlite_schema.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
