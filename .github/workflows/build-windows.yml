@@ -180,7 +180,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install -r license_server/requirements.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m py_compile app.py intelligence_engine/license_manager.py license_server/*.py
+          python -m py_compile app.py intelligence_engine/license_manager.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m compileall -q license_server
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
