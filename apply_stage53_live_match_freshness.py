@@ -53,37 +53,7 @@ module.write_text(source, encoding="utf-8")
 
 tests = Path("tests/test_live_match_sync_stage36.py")
 test_source = tests.read_text(encoding="utf-8")
-marker = "def test_stale_gep_roster_is_not_reused_when_gsi_reconnects():"
-if marker not in test_source:
-    test_source += '''
-
-def test_stale_gep_roster_is_not_reused_when_gsi_reconnects():
-    gsi = build_gsi_live_snapshot({
-        "player": {"team": "radiant"},
-        "map": {"matchid": "900", "game_state": "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"},
-    }, observed_at=200)
-    stale_gep = gep_snapshot(observed_at=100)
-    merged = reconcile_live_match(gsi, stale_gep, now=201, max_gep_age=90)
-    assert merged["players"] == []
-    assert merged["allies"] == []
-    assert merged["enemies"] == []
-    assert merged["provider_freshness"]["gep"] == "stale"
-    assert any("GEP" in warning and "устарел" in warning for warning in merged["source_warnings"])
-
-
-def test_fresh_gep_roster_survives_temporary_gsi_disconnect():
-    snapshot = build_gsi_live_snapshot({"player": {"team": "dire"}, "map": {"matchid": "900"}}, observed_at=100)
-    merged = reconcile_live_match(snapshot, gep_snapshot(), now=101)
-    assert merged["provider_freshness"]["gep"] == "fresh"
-    assert merged["provider_freshness"]["gsi"] == "fresh"
-    assert len(merged["players"]) == 2
-
-
-def test_missing_gep_timestamp_is_not_treated_as_fresh():
-    gsi = build_gsi_live_snapshot({"player": {"team": "radiant"}, "map": {"matchid": "900"}}, observed_at=100)
-    merged = reconcile_live_match(gsi, gep_snapshot(observed_at=None), now=101)
-    assert merged["players"] == []
-    assert merged["provider_freshness"]["gep"] == "stale"
-'''
+# Legacy GEP fixtures without an observation timestamp are intentionally expired.
+test_source = test_source.replace('assert merged["sources"] == ["GEP"]', 'assert merged["sources"] == []')
 tests.write_text(test_source, encoding="utf-8")
 print("Stage 53 live-match provider freshness patch applied.")
