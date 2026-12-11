@@ -39,6 +39,7 @@ on:
       - "tests/test_license_server_stage50_account_portal.py"
       - "STAGE50_ACCOUNT_PORTAL_API_RU.md"
       - "STAGE51_RELEASE_CANDIDATE_CHECKLIST_RU.md"
+      - "STAGE52_GSI_SETUP_RELIABILITY_RU.md"
       - "tests/test_license_server_stage49_steam_routes.py"
       - "STAGE49_STEAM_LOGIN_API_RU.md"
       - "tests/test_license_server_stage48_steam_openid.py"
@@ -510,18 +511,18 @@ jobs:
           Copy-Item "SECURITY_MODEL_RU.md" "$dest/"
           Compress-Archive -Path "$dest/*" -DestinationPath "dist/Dota2PROAssistant-LicenseServer-v5.1.0-beta.1.zip" -Force
 
-      - name: Create full Stage 51 source backup
+      - name: Create full Stage 52 source backup
         shell: pwsh
         run: |
-          git archive --format=zip --output "dist/Dota2PROAssistant_5.1.0-beta.1_Stage51_Source.zip" HEAD
+          git archive --format=zip --output "dist/Dota2PROAssistant_5.1.0-beta.1_Stage52_Source.zip" HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "dist/Dota2PROAssistant_5.1.0-beta.1_Stage51_Source.zip")) { throw "Source backup ZIP was not created." }
+          if (!(Test-Path "dist/Dota2PROAssistant_5.1.0-beta.1_Stage52_Source.zip")) { throw "Source backup ZIP was not created." }
 
-      - name: Upload Stage 51 source backup
+      - name: Upload Stage 52 source backup
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Stage51-Source
-          path: dist/Dota2PROAssistant_5.1.0-beta.1_Stage51_Source.zip
+          name: Dota2PROAssistant-Stage52-Source
+          path: dist/Dota2PROAssistant_5.1.0-beta.1_Stage52_Source.zip
           if-no-files-found: error
           retention-days: 30
 
