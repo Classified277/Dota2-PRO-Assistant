@@ -701,8 +701,8 @@ if deployment_doc.is_file():
 manager_path = ROOT / "intelligence_engine" / "license_manager.py"
 if manager_path.is_file():
     manager = manager_path.read_text(encoding="utf-8")
-    old_expiry = "    if current > expires_at:\\n        status = \"expired\""
-    new_expiry = "    if current >= expires_at:\\n        status = \"expired\""
+    old_expiry = "    if current > expires_at:\n        status = \"expired\""
+    new_expiry = "    if current >= expires_at:\n        status = \"expired\""
     if old_expiry in manager:
         manager = manager.replace(old_expiry, new_expiry, 1)
     if '"renewal_notice":' not in manager:
