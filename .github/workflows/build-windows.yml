@@ -259,6 +259,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q tests/test_license_server_stage44_subscriptions.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile license_server/subscription_store.py license_server/payment_webhook.py tests/test_license_server_stage44_store.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q tests/test_license_server_stage44_store.py
 
       - name: Validate source and enforce local-only statistics
         shell: pwsh
