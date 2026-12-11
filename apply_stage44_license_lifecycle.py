@@ -38,7 +38,7 @@ def feature_tier(subscription: Subscription | None, now: int) -> str:
     """Fail closed to free; never delete local user data."""
     if subscription is None:
         return "free"
-    if effective_status(subscription, now) == SubscriptionStatus.EXPIRED:
+    if effective_status(subscription, now) in {SubscriptionStatus.EXPIRED, SubscriptionStatus.REVOKED}:
         return "free"
     return subscription.tier
 
