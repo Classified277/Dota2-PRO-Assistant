@@ -123,6 +123,224 @@ def test_renewal_after_expiry_starts_from_current_time():
                                          payment_confirmed=True, payment_event_id="evt-2")
     assert renewed.expires_at == 200 and effective_status(renewed, 150) == SubscriptionStatus.ACTIVE
 ''',
+
+"license_server/subscription_store.py": r'''
+"""Persistent subscription records and idempotency ledger (SQLite/PostgreSQL)."""
+from __future__ import annotations
+import hashlib
+import json
+import sqlite3
+from pathlib import Path
+from .subscriptions import Subscription, SubscriptionStatus
+
+class SubscriptionStore:
+    def __init__(self, *, sqlite_path: str | None = None, database_url: str | None = None, connect=None):
+        if bool(sqlite_path) == bool(database_url):
+            raise ValueError("Choose exactly one subscription database backend")
+        self.sqlite_path = str(sqlite_path) if sqlite_path else None
+        self.database_url = database_url
+        self._connect_pg = connect
+        if database_url and connect is None:
+            try:
+                import psycopg
+            except ImportError as exc:
+                raise RuntimeError("Install license_server requirements for PostgreSQL") from exc
+            self._connect_pg = lambda: psycopg.connect(database_url, connect_timeout=5)
+
+    def initialize(self):
+        if self.sqlite_path:
+            Path(self.sqlite_path).parent.mkdir(parents=True, exist_ok=True)
+            with sqlite3.connect(self.sqlite_path) as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS subscriptions (
+                    account_id TEXT PRIMARY KEY, tier TEXT NOT NULL CHECK(tier IN ('pro','pro_plus')),
+                    status TEXT NOT NULL CHECK(status IN ('active','cancel_at_period_end','expired','revoked')),
+                    expires_at INTEGER NOT NULL, subscription_id TEXT NOT NULL DEFAULT '',
+                    updated_at INTEGER NOT NULL)""")
+                db.execute("""CREATE TABLE IF NOT EXISTS subscription_payment_events (
+                    event_id TEXT PRIMARY KEY, payload_sha256 TEXT NOT NULL, processed_at INTEGER NOT NULL)""")
+                db.execute("""CREATE TABLE IF NOT EXISTS subscription_notifications (
+                    account_id TEXT NOT NULL, threshold_seconds INTEGER NOT NULL,
+                    sent_at INTEGER NOT NULL, PRIMARY KEY(account_id, threshold_seconds))""")
+            return
+        # PostgreSQL schema is managed only by the migration runner.
+        from .postgres_backend import migration_status
+        status = migration_status(self.database_url)
+        if status["pending"] or status["drifted"] or status["unknown"]:
+            raise RuntimeError("PostgreSQL subscription schema is not ready; run migrations first")
+
+    def save(self, account_id: str, subscription: Subscription, now: int):
+        if not account_id or len(account_id) > 128 or type(now) is not int:
+            raise ValueError("invalid account_id or timestamp")
+        if self.sqlite_path:
+            with sqlite3.connect(self.sqlite_path, timeout=10) as db:
+                db.execute("""INSERT INTO subscriptions(account_id,tier,status,expires_at,subscription_id,updated_at)
+                    VALUES(?,?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET
+                    tier=excluded.tier,status=excluded.status,expires_at=excluded.expires_at,
+                    subscription_id=excluded.subscription_id,updated_at=excluded.updated_at""",
+                    (account_id, subscription.tier, subscription.status.value,
+                     subscription.expires_at, subscription.subscription_id, now))
+            return
+        with self._connect_pg() as db:
+            with db.transaction():
+                db.execute("""INSERT INTO subscriptions(account_id,tier,status,expires_at,subscription_id,updated_at)
+                    VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(account_id) DO UPDATE SET
+                    tier=EXCLUDED.tier,status=EXCLUDED.status,expires_at=EXCLUDED.expires_at,
+                    subscription_id=EXCLUDED.subscription_id,updated_at=EXCLUDED.updated_at""",
+                    (account_id, subscription.tier, subscription.status.value,
+                     subscription.expires_at, subscription.subscription_id, now))
+
+    def get(self, account_id: str) -> Subscription | None:
+        if self.sqlite_path:
+            with sqlite3.connect(self.sqlite_path) as db:
+                row = db.execute("SELECT tier,status,expires_at,subscription_id FROM subscriptions WHERE account_id=?",
+                                 (account_id,)).fetchone()
+        else:
+            with self._connect_pg() as db:
+                row = db.execute("SELECT tier,status,expires_at,subscription_id FROM subscriptions WHERE account_id=%s",
+                                 (account_id,)).fetchone()
+        if not row:
+            return None
+        return Subscription(row[0], SubscriptionStatus(row[1]), int(row[2]), row[3])
+
+    def record_payment_event(self, event_id: str, raw_payload: bytes, now: int) -> bool:
+        if not event_id or len(event_id) > 200 or not isinstance(raw_payload, bytes) or type(now) is not int:
+            raise ValueError("invalid payment event")
+        digest = hashlib.sha256(raw_payload).hexdigest()
+        if self.sqlite_path:
+            with sqlite3.connect(self.sqlite_path, timeout=10, isolation_level=None) as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute("SELECT payload_sha256 FROM subscription_payment_events WHERE event_id=?",
+                                 (event_id,)).fetchone()
+                if row:
+                    db.rollback()
+                    if row[0] != digest:
+                        raise ValueError("payment event ID was replayed with different payload")
+                    return False
+                db.execute("INSERT INTO subscription_payment_events(event_id,payload_sha256,processed_at) VALUES(?,?,?)",
+                           (event_id, digest, now))
+                db.commit()
+                return True
+        with self._connect_pg() as db:
+            with db.transaction():
+                row = db.execute("""INSERT INTO subscription_payment_events(event_id,payload_sha256,processed_at)
+                    VALUES(%s,%s,%s) ON CONFLICT(event_id) DO NOTHING RETURNING event_id""",
+                    (event_id, digest, now)).fetchone()
+                if row:
+                    return True
+                existing = db.execute("SELECT payload_sha256 FROM subscription_payment_events WHERE event_id=%s",
+                                      (event_id,)).fetchone()
+                if existing and existing[0] != digest:
+                    raise ValueError("payment event ID was replayed with different payload")
+                return False
+
+    def mark_notification_sent(self, account_id: str, threshold_seconds: int, now: int) -> bool:
+        if not account_id or type(threshold_seconds) is not int or threshold_seconds not in (7*86400,3*86400,0):
+            raise ValueError("invalid notification key")
+        if self.sqlite_path:
+            with sqlite3.connect(self.sqlite_path, timeout=10) as db:
+                cur = db.execute("INSERT OR IGNORE INTO subscription_notifications(account_id,threshold_seconds,sent_at) VALUES(?,?,?)",
+                                 (account_id, threshold_seconds, now))
+                return cur.rowcount == 1
+        with self._connect_pg() as db:
+            with db.transaction():
+                row = db.execute("""INSERT INTO subscription_notifications(account_id,threshold_seconds,sent_at)
+                    VALUES(%s,%s,%s) ON CONFLICT DO NOTHING RETURNING account_id""",
+                    (account_id, threshold_seconds, now)).fetchone()
+                return row is not None
+''',
+"license_server/payment_webhook.py": r'''
+"""Provider-neutral HMAC webhook verification contract; no provider is enabled by default."""
+from __future__ import annotations
+import hashlib
+import hmac
+import json
+
+def verify_hmac_webhook(raw_body: bytes, *, event_id: str, timestamp: str,
+                        signature: str, secret: bytes, now: int,
+                        tolerance_seconds: int = 300) -> dict:
+    if not isinstance(raw_body, bytes) or not raw_body or len(raw_body) > 256 * 1024:
+        raise ValueError("invalid webhook body")
+    if not event_id or len(event_id) > 200 or not timestamp.isdigit():
+        raise ValueError("invalid webhook metadata")
+    if not isinstance(secret, bytes) or len(secret) < 32:
+        raise ValueError("webhook secret must contain at least 32 bytes")
+    event_time = int(timestamp)
+    if abs(now - event_time) > tolerance_seconds:
+        raise PermissionError("webhook timestamp outside allowed tolerance")
+    signed = timestamp.encode("ascii") + b"." + raw_body
+    expected = hmac.new(secret, signed, hashlib.sha256).hexdigest()
+    supplied = signature.removeprefix("sha256=")
+    if not hmac.compare_digest(expected, supplied):
+        raise PermissionError("webhook signature is invalid")
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("webhook payload must be valid UTF-8 JSON") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("webhook payload must be a JSON object")
+    return payload
+''',
+"license_server/migrations/0009_subscription_lifecycle.sql": r'''
+CREATE TABLE subscriptions (
+    account_id TEXT PRIMARY KEY,
+    tier TEXT NOT NULL CHECK (tier IN ('pro', 'pro_plus')),
+    status TEXT NOT NULL CHECK (status IN ('active', 'cancel_at_period_end', 'expired', 'revoked')),
+    expires_at BIGINT NOT NULL CHECK (expires_at >= 0),
+    subscription_id TEXT NOT NULL DEFAULT '',
+    updated_at BIGINT NOT NULL
+);
+CREATE TABLE subscription_payment_events (
+    event_id TEXT PRIMARY KEY,
+    payload_sha256 CHAR(64) NOT NULL,
+    processed_at BIGINT NOT NULL
+);
+CREATE TABLE subscription_notifications (
+    account_id TEXT NOT NULL,
+    threshold_seconds BIGINT NOT NULL CHECK (threshold_seconds IN (604800, 259200, 0)),
+    sent_at BIGINT NOT NULL,
+    PRIMARY KEY (account_id, threshold_seconds)
+);
+''',
+"tests/test_license_server_stage44_store.py": r'''
+import hashlib, hmac, json
+import pytest
+from license_server.subscription_store import SubscriptionStore
+from license_server.subscriptions import Subscription, SubscriptionStatus
+from license_server.payment_webhook import verify_hmac_webhook
+
+def test_sqlite_subscription_persistence_and_free_tier_record(tmp_path):
+    store=SubscriptionStore(sqlite_path=str(tmp_path/"license.sqlite3")); store.initialize()
+    sub=Subscription("pro_plus",SubscriptionStatus.ACTIVE,500,"sub-1")
+    store.save("acct-1",sub,100)
+    assert store.get("acct-1")==sub
+    store.save("acct-1",Subscription("pro_plus",SubscriptionStatus.EXPIRED,500,"sub-1"),500)
+    assert store.get("acct-1").status==SubscriptionStatus.EXPIRED
+
+def test_payment_event_ledger_is_idempotent_and_detects_payload_conflict(tmp_path):
+    store=SubscriptionStore(sqlite_path=str(tmp_path/"license.sqlite3")); store.initialize()
+    assert store.record_payment_event("evt-1",b'{"ok":true}',100) is True
+    assert store.record_payment_event("evt-1",b'{"ok":true}',101) is False
+    with pytest.raises(ValueError):
+        store.record_payment_event("evt-1",b'{"ok":false}',102)
+
+def test_notification_delivery_claim_is_once_only(tmp_path):
+    store=SubscriptionStore(sqlite_path=str(tmp_path/"license.sqlite3")); store.initialize()
+    assert store.mark_notification_sent("acct-1",604800,100) is True
+    assert store.mark_notification_sent("acct-1",604800,101) is False
+
+def test_webhook_signature_timestamp_and_payload():
+    secret=b"s"*32; body=json.dumps({"type":"payment.succeeded"}).encode(); ts="1000"
+    sig=hmac.new(secret,ts.encode()+b"."+body,hashlib.sha256).hexdigest()
+    assert verify_hmac_webhook(body,event_id="evt-1",timestamp=ts,signature="sha256="+sig,
+                               secret=secret,now=1000)["type"]=="payment.succeeded"
+    with pytest.raises(PermissionError):
+        verify_hmac_webhook(body,event_id="evt-1",timestamp=ts,signature="00",
+                            secret=secret,now=1000)
+    with pytest.raises(PermissionError):
+        verify_hmac_webhook(body,event_id="evt-1",timestamp=ts,signature=sig,
+                            secret=secret,now=2000)
+'''
+
 "STAGE44_LICENSE_LIFECYCLE_RU.md": """# Stage 44 — License Lifecycle & Subscription Management
 
 ## Реализованное доменное ядро
@@ -133,8 +351,14 @@ def test_renewal_after_expiry_starts_from_current_time():
 - После истечения периода продление начинает новый срок с момента подтверждённой оплаты; до истечения — добавляет срок к текущему expiry.
 - Офлайн grace не продлевает оплаченный срок; 72-часовой механизм Stage 39 относится только к временной недоступности сервера.
 
+## Добавленная инфраструктура Stage 44
+- Постоянное хранение подписок, обработанных payment event IDs и отметок уведомлений в SQLite; PostgreSQL использует миграцию 0009.
+- Идемпотентный event ledger: повторное событие игнорируется, тот же event ID с другим payload отклоняется.
+- Provider-neutral HMAC webhook verifier с проверкой подписи, временного окна и размера тела. Он не подключён к реальному провайдеру и не должен считать оплату подтверждённой без проверки подписи и статуса события.
+- Уведомления можно безопасно claim-ить один раз на аккаунт и порог.
+
 ## Границы этапа
-Это проверяемое доменное ядро. Для полноценного коммерческого цикла ещё необходимы провайдер платежей и проверка подписи webhook, постоянное хранение subscription/event ledger в БД, API/личный кабинет, email/in-app доставка напоминаний и привязка UI клиента к ответу сервера. До их внедрения нельзя обещать автоматическое списание или автоматическое продление реальных подписок.
+Эта часть — слой хранения и проверяемый webhook-контракт. Для полноценного коммерческого цикла ещё необходимы provider-specific event mapping, маршруты API/личный кабинет, фоновой scheduler и доставка email/in-app, привязка UI клиента к серверному entitlement. Автоматическое списание и реальное продление пока не включены.
 """
 }
 for rel, content in files.items():
