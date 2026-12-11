@@ -325,16 +325,6 @@ jobs:
           if (!(Test-Path "overwolf-prototype/index.html")) { throw "Overwolf entry point missing" }
           if (!(Test-Path "overwolf-prototype/main.js")) { throw "Overwolf event bridge missing" }
 
-      - name: Upload temporary reconstructed license source snapshot
-        uses: actions/upload-artifact@v4
-        with:
-          name: license-source-inspection
-          path: |
-            license_server/**/*.py
-            license_server/migrations/*.sql
-            intelligence_engine/license_manager.py
-          retention-days: 1
-
       - name: Build standalone EXE
         shell: pwsh
         run: |
