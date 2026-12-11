@@ -224,7 +224,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m compileall -q license_server tests/test_license_server_stage42_postgres.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest -q tests/test_license_server_stage42_*.py
+          python -m pytest -q tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python audit_stage42_sqlite_schema.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
