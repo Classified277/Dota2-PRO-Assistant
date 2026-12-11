@@ -52,6 +52,14 @@ jobs:
           python -m py_compile app.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Apply Stage 31 Steam Overview synchronization
+        shell: pwsh
+        run: |
+          python apply_stage31_steam_sync.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile app.py steam_autoconnect.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Validate source and enforce local-only statistics
         shell: pwsh
         run: |
