@@ -91,8 +91,8 @@ def test_expiry_falls_back_to_free_without_touching_subscription_data():
 
 def test_reminders_are_threshold_based_and_deduplicated_by_caller_state():
     sub = Subscription("pro", SubscriptionStatus.ACTIVE, 10 * DAY)
-    assert notifications_due(sub, 3 * DAY) == (7 * DAY, 3 * DAY)
-    assert notifications_due(sub, 3 * DAY, {7 * DAY}) == (3 * DAY,)
+    assert notifications_due(sub, 7 * DAY) == (7 * DAY, 3 * DAY)
+    assert notifications_due(sub, 7 * DAY, {7 * DAY}) == (3 * DAY,)
     assert notifications_due(sub, 10 * DAY) == ()
 
 def test_cancel_keeps_paid_access_until_expiry():
