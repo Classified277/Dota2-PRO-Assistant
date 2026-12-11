@@ -11,6 +11,16 @@ def patch(path, old, new, label):
         raise SystemExit("Stage 45 anchor missing: " + label)
     p.write_text(s.replace(old, new, 1), encoding="utf-8")
 
+# Preserve the runtime license association through cancellation and revocation.
+patch("license_server/subscriptions.py",
+      'return Subscription(subscription.tier, SubscriptionStatus.REVOKED,\n                        subscription.expires_at, subscription.subscription_id)',
+      'return Subscription(subscription.tier, SubscriptionStatus.REVOKED,\n                        subscription.expires_at, subscription.subscription_id, subscription.license_id)',
+      "revocation preserves license id")
+patch("license_server/subscriptions.py",
+      'return Subscription(subscription.tier, SubscriptionStatus.CANCEL_AT_PERIOD_END,\n                        subscription.expires_at, subscription.subscription_id)',
+      'return Subscription(subscription.tier, SubscriptionStatus.CANCEL_AT_PERIOD_END,\n                        subscription.expires_at, subscription.subscription_id, subscription.license_id)',
+      "cancellation preserves license id")
+
 patch("license_server/subscriptions.py",
       '    subscription_id: str = ""\n',
       '    subscription_id: str = ""\n    license_id: str = ""\n',
