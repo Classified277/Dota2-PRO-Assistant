@@ -224,6 +224,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q tests/test_license_server_stage42_postgres.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python audit_stage42_sqlite_schema.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
         shell: pwsh
