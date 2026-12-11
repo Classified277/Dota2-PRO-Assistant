@@ -17,6 +17,7 @@ on:
       - "apply_stage39_license_foundation.py"
       - "apply_stage39_license_key_label.py"
       - "apply_stage40_license_server.py"
+      - "apply_stage40_container_hardening.py"
       - "apply_stage40_windows_compat.py"
       - "apply_stage38_player_analytics.py"
       - "apply_stage39_integration_diagnostics.py"
@@ -192,6 +193,14 @@ jobs:
           python apply_stage40_windows_compat.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m py_compile license_server/service.py tests/test_license_manager_online_stage40.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Apply Stage 40 Docker public-bind safety hardening
+        shell: pwsh
+        run: |
+          python apply_stage40_container_hardening.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m compileall -q license_server
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
