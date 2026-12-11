@@ -28,7 +28,7 @@ route_code = r'''
         raise RuntimeError("Configure both LICENSE_STEAM_OPENID_RETURN_URL and LICENSE_STEAM_OPENID_REALM")
     if steam_return_url and steam_realm:
         from urllib.parse import urlsplit
-        from fastapi.responses import JSONResponse, RedirectResponse
+        from fastapi.responses import RedirectResponse
         callback_parts = urlsplit(steam_return_url)
         realm_expected = f"{callback_parts.scheme}://{callback_parts.netloc}/"
         if steam_realm != realm_expected:
