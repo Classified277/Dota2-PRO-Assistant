@@ -339,7 +339,7 @@ def test_webhook_signature_timestamp_and_payload():
     with pytest.raises(PermissionError):
         verify_hmac_webhook(body,event_id="evt-1",timestamp=ts,signature=sig,
                             secret=secret,now=2000)
-'''
+''',
 
 "STAGE44_LICENSE_LIFECYCLE_RU.md": """# Stage 44 — License Lifecycle & Subscription Management
 
