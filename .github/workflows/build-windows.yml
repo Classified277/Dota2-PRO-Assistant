@@ -346,5 +346,6 @@ jobs:
             dist/Dota2PROAssistant.exe
             installer_output/Dota2PROAssistant_Setup_v5.1.0-beta.1.exe
             dist/Dota2PROAssistant-Overwolf-v5.1.0-beta.1.zip
+            dist/Dota2PROAssistant-LicenseServer-v5.1.0-beta.1.zip
           if-no-files-found: error
           retention-days: 30
