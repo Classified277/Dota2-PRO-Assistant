@@ -981,7 +981,7 @@ if app_path.is_file():
         app_source = app_source.replace(scan_anchor, scan_anchor + scan_guard, 1)
 
 
-    page_enemy_anchor = '        self.enemy_live_result.setPlainText(format_live_enemy_intelligence(getattr(self, "_gep_live_match", {})))\\n'
+    page_enemy_anchor = '        self.enemy_live_result.setPlainText(format_live_enemy_intelligence(getattr(self, "_gep_live_match", {})))\n'
     page_enemy_replacement = '''        if self.license_manager.allows("advanced_enemy_intelligence"):
             self.enemy_live_result.setPlainText(format_live_enemy_intelligence(getattr(self, "_gep_live_match", {})))
         else:
