@@ -853,12 +853,12 @@ if manager_path.is_file():
 app_path = ROOT / "app.py"
 if app_path.is_file():
     app_source = app_path.read_text(encoding="utf-8")
-    show_anchor = "        self.show_page(\\"Overview\\")\\n"
+    show_anchor = '        self.show_page("Overview")\n'
     if "self._show_license_lifecycle_notice()" not in app_source:
         if show_anchor not in app_source:
             raise SystemExit("Stage 44 app startup notice anchor missing")
-        app_source = app_source.replace(show_anchor, show_anchor + "        self._show_license_lifecycle_notice()\\n", 1)
-    method_anchor = "    def _refresh_license_status_label(self):\\n"
+        app_source = app_source.replace(show_anchor, show_anchor + "        self._show_license_lifecycle_notice()\n", 1)
+    method_anchor = "    def _refresh_license_status_label(self):\n"
     notice_method = '''    def _show_license_lifecycle_notice(self):
         manager = getattr(self, "license_manager", None)
         if manager is None:
@@ -877,8 +877,8 @@ if app_path.is_file():
         if method_anchor not in app_source:
             raise SystemExit("Stage 44 app notice method anchor missing")
         app_source = app_source.replace(method_anchor, notice_method + method_anchor, 1)
-    refresh_anchor = "            f\\"Доступно функций: {len(entitlement.features)}\\"\\n        )\\n"
-    refresh_replacement = refresh_anchor + "        self._show_license_lifecycle_notice()\\n"
+    refresh_anchor = '            f"Доступно функций: {len(entitlement.features)}"\n        )\n'
+    refresh_replacement = refresh_anchor + "        self._show_license_lifecycle_notice()\n"
     if "self._show_license_lifecycle_notice()" not in app_source[app_source.index(method_anchor):]:
         if refresh_anchor not in app_source:
             raise SystemExit("Stage 44 app license status refresh anchor missing")
