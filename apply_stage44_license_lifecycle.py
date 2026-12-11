@@ -12,6 +12,7 @@ class SubscriptionStatus(str, Enum):
     ACTIVE = "active"
     CANCEL_AT_PERIOD_END = "cancel_at_period_end"
     EXPIRED = "expired"
+    REVOKED = "revoked"
 
 @dataclass(frozen=True)
 class Subscription:
@@ -27,6 +28,8 @@ class Subscription:
             raise ValueError("expires_at must be a non-negative Unix timestamp")
 
 def effective_status(subscription: Subscription, now: int) -> SubscriptionStatus:
+    if subscription.status == SubscriptionStatus.REVOKED:
+        return SubscriptionStatus.REVOKED
     if now >= subscription.expires_at:
         return SubscriptionStatus.EXPIRED
     return subscription.status
@@ -49,10 +52,20 @@ def notifications_due(subscription: Subscription, now: int, sent: set[int] | Non
         due.append(0)
     return tuple(due)
 
-def cancel_at_period_end(subscription: Subscription) -> Subscription:
+def cancel_at_period_end(subscription: Subscription, now: int | None = None) -> Subscription:
+    if subscription.status == SubscriptionStatus.REVOKED:
+        return subscription
+    if now is not None and now >= subscription.expires_at:
+        return Subscription(subscription.tier, SubscriptionStatus.EXPIRED,
+                            subscription.expires_at, subscription.subscription_id)
     if subscription.status == SubscriptionStatus.EXPIRED:
         return subscription
     return Subscription(subscription.tier, SubscriptionStatus.CANCEL_AT_PERIOD_END,
+                        subscription.expires_at, subscription.subscription_id)
+
+def revoke_subscription(subscription: Subscription) -> Subscription:
+    """Immediate entitlement removal for a verified refund/chargeback/revocation."""
+    return Subscription(subscription.tier, SubscriptionStatus.REVOKED,
                         subscription.expires_at, subscription.subscription_id)
 
 def apply_confirmed_renewal(subscription: Subscription | None, *, tier: str,
@@ -88,6 +101,8 @@ def test_expiry_falls_back_to_free_without_touching_subscription_data():
     assert feature_tier(sub, 999) == "pro_plus"
     assert feature_tier(sub, 1000) == "free"
     assert sub.tier == "pro_plus" and sub.expires_at == 1000
+    from license_server.subscriptions import revoke_subscription
+    assert feature_tier(revoke_subscription(sub), 999) == "free"
 
 def test_reminders_are_threshold_based_and_deduplicated_by_caller_state():
     sub = Subscription("pro", SubscriptionStatus.ACTIVE, 10 * DAY)
@@ -278,6 +293,9 @@ def verify_hmac_webhook(raw_body: bytes, *, event_id: str, timestamp: str,
         raise ValueError("webhook payload must be valid UTF-8 JSON") from exc
     if not isinstance(payload, dict):
         raise ValueError("webhook payload must be a JSON object")
+    payload_event_id = payload.get("id")
+    if payload_event_id is not None and str(payload_event_id) != event_id:
+        raise PermissionError("webhook event ID does not match signed payload")
     return payload
 ''',
 "license_server/migrations/0009_subscription_lifecycle.sql": r'''
