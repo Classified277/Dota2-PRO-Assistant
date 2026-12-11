@@ -215,7 +215,10 @@ def test_invalid_urls_are_rejected(url):
 
 def test_migration_manifest_has_stable_checksums():
     plan = pg.migration_plan()
-    assert len(plan) >= 6
+    assert len(plan) >= 7
+    digest_migration = next(sql for name, _, sql in plan if name.startswith("0007_"))
+    assert "octet_length(key_hash) = 32" in digest_migration
+    assert "octet_length(fingerprint_hash) = 32" in digest_migration
     assert [item[0] for item in plan] == sorted(item[0] for item in plan)
     for name, checksum, sql in plan:
         assert len(checksum) == 64
