@@ -15,6 +15,7 @@ on:
       - "apply_stage42_postgres_foundation.py"
       - "apply_stage42_runtime_store.py"
       - "apply_stage42_runtime_tests.py"
+      - "apply_stage42_sqlite_import.py"
       - ".github/workflows/stage42-postgres-integration.yml"
 
 permissions:
@@ -106,6 +107,9 @@ jobs:
       - name: Add Stage 42 runtime tests
         run: python apply_stage42_runtime_tests.py
 
+      - name: Add guarded SQLite import utility
+        run: python apply_stage42_sqlite_import.py
+
       - name: Install license server dependencies
         run: |
           python -m pip install --upgrade pip
@@ -116,5 +120,5 @@ jobs:
 
       - name: Compile and run PostgreSQL unit and integration tests
         run: |
-          python -m compileall -q license_server tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py
-          python -m pytest -q tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py
+          python -m compileall -q license_server tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py tests/test_license_server_stage42_sqlite_import.py
+          python -m pytest -q tests/test_license_server_stage42_postgres.py tests/test_license_server_stage42_repository.py tests/test_license_server_stage42_integration.py tests/test_license_server_stage42_runtime_store.py tests/test_license_server_stage42_sqlite_import.py
