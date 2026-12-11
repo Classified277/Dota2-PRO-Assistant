@@ -42,4 +42,15 @@ for path in sorted(BASE.rglob("*.py")):
             print(f"SQLREF {rel}:{lineno}: {line.strip()[:300]}")
             found += 1
 print("SQL references:", found)
+
+for rel in ("license_server/store.py", "license_server/service.py", "license_server/config.py", "license_server/app.py"):
+    path = ROOT / rel
+    print(f"=== SOURCE {rel} BEGIN ===")
+    if path.is_file():
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            print(f"{lineno:04d}: {line}")
+    else:
+        print("MISSING")
+    print(f"=== SOURCE {rel} END ===")
+
 print("=== STAGE 42 SQLITE SCHEMA AUDIT END ===")
