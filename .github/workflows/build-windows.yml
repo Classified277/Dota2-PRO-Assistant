@@ -53,6 +53,32 @@ jobs:
           $forbiddenMatches = Get-ChildItem -Recurse -File -Include *.py,*.md,*.json,*.js,*.yml,*.yaml,*.txt | Select-String -Pattern $forbidden -CaseSensitive:$false
           if ($forbiddenMatches) { $forbiddenMatches; throw "Forbidden remote statistics reference found" }
 
+      - name: Apply DPAPI-aware Steam OpenID test compatibility fix
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          path = Path("tests/test_steam_openid.py")
+          source = path.read_text(encoding="utf-8")
+          old = '            payload = json.loads(path.read_text(encoding="utf-8"))'
+          new = '            payload = load_secure_json(path)'
+          if old not in source:
+              if new not in source:
+                  raise SystemExit("Expected Steam OpenID test line not found; refusing an unsafe patch.")
+          else:
+              source = source.replace(old, new, 1)
+          import_line = 'from intelligence_engine.secure_storage import load_json as load_secure_json\n'
+          if import_line not in source:
+              anchor = 'from intelligence_engine.steam_openid import ('
+              if anchor not in source:
+                  raise SystemExit("Steam OpenID import block not found; refusing an unsafe patch.")
+              source = source.replace(anchor, import_line + '\n' + anchor, 1)
+          path.write_text(source, encoding="utf-8")
+          print("Applied DPAPI-aware test fix; production encryption code is unchanged.")
+          '@ | Set-Content -Path "$env:RUNNER_TEMP\patch_steam_test.py" -Encoding utf8
+          python "$env:RUNNER_TEMP\patch_steam_test.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Run full test suite
         shell: pwsh
         run: |
