@@ -14,6 +14,8 @@ on:
       - "apply_stage36_live_match_sync.py"
       - "apply_stage37_replay_analyzer.py"
       - "apply_stage38_player_analytics.py"
+      - "apply_stage39_license_foundation.py"
+      - "apply_stage38_player_analytics.py"
       - "apply_stage39_integration_diagnostics.py"
 
 permissions:
@@ -153,6 +155,14 @@ jobs:
           python -m py_compile app.py intelligence_engine/integration_diagnostics.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Apply Stage 39 PRO / PRO+ license foundation
+        shell: pwsh
+        run: |
+          python apply_stage39_license_foundation.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile app.py intelligence_engine/license_manager.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Validate source and enforce local-only statistics
         shell: pwsh
         run: |
@@ -217,7 +227,7 @@ jobs:
       - name: Build standalone EXE
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant --collect-all PySide6 --collect-all shiboken6 --collect-all cv2 --collect-all numpy --collect-all vpk --add-data "assets;assets" --add-data "data;data" --icon "assets/dota2pro.ico" app.py
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant --collect-all PySide6 --collect-all shiboken6 --collect-all cv2 --collect-all numpy --collect-all vpk --collect-all cryptography --add-data "assets;assets" --add-data "data;data" --icon "assets/dota2pro.ico" app.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path "dist/Dota2PROAssistant.exe")) { throw "EXE was not created." }
 
