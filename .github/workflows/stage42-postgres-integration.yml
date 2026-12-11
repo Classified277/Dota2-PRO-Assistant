@@ -21,6 +21,9 @@ on:
       - "apply_stage45_license_entitlement_link.py"
       - "apply_stage46_license_ownership.py"
       - "apply_stage47_account_sessions.py"
+      - "apply_stage48_steam_openid.py"
+      - "tests/test_license_server_stage48_steam_openid.py"
+      - "STAGE48_STEAM_OPENID_RU.md"
       - "tests/test_license_server_stage47_accounts.py"
       - "tests/test_license_server_stage46_ownership.py"
       - "STAGE46_LICENSE_OWNERSHIP_RU.md"
@@ -156,6 +159,11 @@ jobs:
           python apply_stage47_account_sessions.py
           python -m py_compile license_server/accounts.py tests/test_license_server_stage47_accounts.py
 
+      - name: Apply Stage 48 Steam OpenID verification
+        run: |
+          python apply_stage48_steam_openid.py
+          python -m py_compile license_server/accounts.py license_server/steam_openid.py tests/test_license_server_stage48_steam_openid.py
+
       - name: Install license server dependencies
         run: |
           python -m pip install --upgrade pip
@@ -172,6 +180,9 @@ jobs:
 
       - name: Run Stage 47 account/session tests
         run: python -m pytest -q tests/test_license_server_stage47_accounts.py
+
+      - name: Run Stage 48 Steam OpenID protocol tests
+        run: python -m pytest -q tests/test_license_server_stage48_steam_openid.py
 
       - name: Compile and run PostgreSQL unit and integration tests
         run: |
