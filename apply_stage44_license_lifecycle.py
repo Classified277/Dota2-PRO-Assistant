@@ -474,6 +474,21 @@ def test_webhook_signature_timestamp_and_payload():
         verify_hmac_webhook(body,event_id="evt-1",timestamp=ts,signature=sig,
                             secret=secret,now=2000)
 
+def test_payment_webhook_route_is_opt_in(tmp_path, monkeypatch):
+    import base64
+    from license_server.app import create_app
+    from license_server.config import LicenseServerSettings
+    monkeypatch.delenv("LICENSE_PAYMENT_WEBHOOK_SECRET", raising=False)
+    settings=LicenseServerSettings(
+        database_path=str(tmp_path/"api.sqlite3"), signing_key_id="test-key",
+        signing_private_key=b"k"*32, key_pepper=b"p"*32, admin_token="a"*32)
+    app=create_app(settings)
+    assert not any(getattr(route,"path",None)=="/v1/webhooks/payment" for route in app.routes)
+    monkeypatch.setenv("LICENSE_PAYMENT_WEBHOOK_SECRET",
+                       base64.urlsafe_b64encode(b"w"*32).decode().rstrip("="))
+    app=create_app(settings)
+    assert any(getattr(route,"path",None)=="/v1/webhooks/payment" for route in app.routes)
+
 def test_signed_provider_events_atomically_renew_cancel_and_revoke(tmp_path):
     from license_server.subscription_service import SubscriptionLifecycleService
     store=SubscriptionStore(sqlite_path=str(tmp_path/"lifecycle.sqlite3")); store.initialize()
@@ -521,7 +536,7 @@ def test_signed_provider_events_atomically_renew_cancel_and_revoke(tmp_path):
 - Это общий адаптерный контракт, а не подключение конкретного платёжного провайдера. До production нужно адаптировать реальные названия/поля событий провайдера и хранить webhook secret в секрет-хранилище.
 
 ## Границы этапа
-Обработчик и хранилище готовы к интеграции с API, но сами HTTP-маршруты, авторизация личного кабинета, фоновой scheduler, email/in-app доставка и привязка UI клиента к серверному entitlement ещё не подключены. Автоматическое списание и реальный платёжный провайдер пока не включены.
+HTTP endpoint /v1/webhooks/payment подключается только при заданном LICENSE_PAYMENT_WEBHOOK_SECRET (32 байта в base64url); без секрета маршрут отсутствует. Endpoint ограничивает частоту запросов и возвращает только факт принятия события. Сам конкретный платёжный провайдер, авторизация личного кабинета, scheduler, email/in-app доставка и привязка UI клиента к серверному entitlement ещё не подключены. Автоматическое списание пока не включено.
 """
 }
 for rel, content in files.items():
@@ -532,4 +547,76 @@ for rel, content in files.items():
             continue
         raise SystemExit(f"Stage 44 target already exists with different content: {rel}")
     path.write_text(content.lstrip(), encoding="utf-8")
+
+# Wire the signed webhook handler into the existing FastAPI license service.
+api_path = ROOT / "license_server" / "app.py"
+if api_path.is_file():
+    api = api_path.read_text(encoding="utf-8")
+    import_anchor = "import secrets\\n"
+    if "from license_server.subscription_store import SubscriptionStore" not in api:
+        if import_anchor not in api:
+            raise SystemExit("Stage 44 API import anchor missing")
+        api = api.replace(import_anchor, "import secrets\\nimport base64\\nimport os\\n", 1)
+        service_anchor = "from license_server.service import LicenseService, ServiceError\\n"
+        if service_anchor not in api:
+            raise SystemExit("Stage 44 API service import anchor missing")
+        api = api.replace(service_anchor, service_anchor +
+            "from license_server.subscription_store import SubscriptionStore\\n"
+            "from license_server.subscription_service import SubscriptionLifecycleService\\n", 1)
+    route_anchor = "    app.state.license_service = service\\n"
+    route_code = r'''
+    webhook_secret_text = os.getenv("LICENSE_PAYMENT_WEBHOOK_SECRET", "").strip()
+    if webhook_secret_text:
+        try:
+            webhook_secret = base64.b64decode(
+                webhook_secret_text + "=" * (-len(webhook_secret_text) % 4),
+                altchars=b"-_", validate=True,
+            )
+        except Exception as exc:
+            raise RuntimeError("LICENSE_PAYMENT_WEBHOOK_SECRET must be base64url encoded") from exc
+        if len(webhook_secret) != 32:
+            raise RuntimeError("LICENSE_PAYMENT_WEBHOOK_SECRET must decode to exactly 32 bytes")
+        database_url = os.getenv("LICENSE_SERVER_DATABASE_URL", "").strip()
+        if database_url:
+            subscription_store = SubscriptionStore(database_url=database_url)
+        else:
+            subscription_store = SubscriptionStore(sqlite_path=service.settings.database_path)
+        subscription_store.initialize()
+        lifecycle = SubscriptionLifecycleService(subscription_store, webhook_secret)
+        app.state.subscription_lifecycle = lifecycle
+
+        @app.post("/v1/webhooks/payment", include_in_schema=False)
+        async def payment_webhook(
+            request: Request,
+            x_event_id: str = Header(...),
+            x_timestamp: str = Header(...),
+            x_signature: str = Header(...),
+        ):
+            now = int(service.clock())
+            peer = request.client.host if request.client else "unknown"
+            allowed = service.store.consume_rate_limit(
+                peer, scope="payment-webhook",
+                limit=max(120, service.settings.refresh_limit),
+                window_seconds=service.settings.activation_window_seconds,
+                now=now,
+            )
+            if not allowed:
+                raise ServiceError(429, "webhook_rate_limited", "Webhook rate limit exceeded")
+            try:
+                applied, _subscription = lifecycle.handle_webhook(
+                    raw_body=await request.body(), event_id=x_event_id,
+                    timestamp=x_timestamp, signature=x_signature, now=now,
+                )
+            except PermissionError as exc:
+                raise ServiceError(401, "invalid_webhook", "Webhook verification failed") from exc
+            except (ValueError, TypeError) as exc:
+                raise ServiceError(400, "invalid_webhook_event", "Webhook event was rejected") from exc
+            return {"accepted": True, "applied": applied}
+'''
+    if route_code.strip() not in api:
+        if route_anchor not in api:
+            raise SystemExit("Stage 44 API route insertion anchor missing")
+        api = api.replace(route_anchor, route_anchor + route_code + "\\n", 1)
+    api_path.write_text(api, encoding="utf-8")
+
 print("Stage 44 subscription lifecycle module, tests and documentation generated.")
