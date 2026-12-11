@@ -22,6 +22,11 @@ def test_steam_login_routes_are_disabled_by_default(tmp_path, monkeypatch):
     assert "/v1/auth/steam/login" not in paths
     assert "/v1/auth/steam/callback" not in paths
     assert "/v1/auth/session" not in paths
+    import asyncio
+    from license_server.service import ServiceError
+    handler = app.exception_handlers[ServiceError]
+    response = asyncio.run(handler(None, ServiceError(401, "test_error", "test")))
+    assert response.status_code == 401
 
 def test_steam_login_routes_enable_only_with_complete_https_config(tmp_path, monkeypatch):
     clear_steam_env(monkeypatch)
