@@ -561,6 +561,52 @@ def test_expiry_notice_claim_is_once_per_expiry_threshold(tmp_path, monkeypatch)
     assert manager.claim_expiry_notice()=="expired"
     assert manager.claim_expiry_notice() is None
 
+def test_desktop_app_gates_paid_workflows_and_checks_expiry():
+    import ast
+    from pathlib import Path
+    tree=ast.parse((Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8"))
+    app=next(node for node in tree.body if isinstance(node,ast.ClassDef) and node.name=="App")
+    methods={node.name:node for node in app.body if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef))}
+    expected={
+        "lookup_player":"player_analytics",
+        "run_team_draft_optimizer":"team_draft",
+        "load_build":"smart_builds_advanced",
+        "analyze_replay":"replay_analyzer",
+        "load_performance":"player_analytics",
+        "performance_loaded":"player_analytics",
+        "load_enemy":"advanced_enemy_intelligence",
+        "enemy_loaded":"advanced_enemy_intelligence",
+        "online_match_loaded":"replay_analyzer",
+    }
+    for method_name,feature in expected.items():
+        assert method_name in methods
+        assert any(
+            isinstance(node,ast.Call)
+            and isinstance(node.func,ast.Attribute)
+            and node.func.attr=="_require_feature"
+            and len(node.args)>=1
+            and isinstance(node.args[0],ast.Constant)
+            and node.args[0].value==feature
+            for node in ast.walk(methods[method_name])
+        ), f"{method_name} must enforce {feature}"
+    for method_name,feature in (
+        ("_refresh_live_player_telemetry","live_player_intelligence"),
+        ("_refresh_gep_live_match","advanced_enemy_intelligence"),
+        ("scan_enemy_pick_region","advanced_enemy_intelligence"),
+        ("page_enemy","advanced_enemy_intelligence"),
+    ):
+        assert any(
+            isinstance(node,ast.Call)
+            and isinstance(node.func,ast.Attribute)
+            and node.func.attr=="allows"
+            and node.args and isinstance(node.args[0],ast.Constant)
+            and node.args[0].value==feature
+            for node in ast.walk(methods[method_name])
+        ), f"{method_name} must enforce {feature}"
+    assert "_check_license_lifecycle" in methods
+    assert any(isinstance(node,ast.Attribute) and node.attr=="_license_watch_timer"
+               for node in ast.walk(methods["__init__"]))
+
 def test_free_tier_excludes_all_paid_feature_entitlements():
     from intelligence_engine.license_manager import features_for_tier
     free=set(features_for_tier("free"))
@@ -602,6 +648,8 @@ def test_exact_expiry_boundary_removes_paid_tier():
 ## Уведомления в desktop-клиенте
 - Клиент показывает предупреждение при запуске: за 7 дней и за 3 дня до окончания, а также отдельное сообщение после истечения.
 - Показ каждого порога запоминается в защищённом локальном кэше лицензии и не повторяется при каждом запуске. Новый срок действия после продления формирует новые ключи уведомлений.
+- Клиент перепроверяет срок действия каждую минуту, поэтому истечение во время открытой сессии тоже переключает права на FREE.
+- PRO-операции Player Analytics, Team Draft, Smart Builds, Replay Analyzer и Enemy Intelligence проверяют подписанный entitlement перед выполнением. Базовый драфт и игровой оверлей остаются бесплатными.
 - На странице Настройки отображаются тариф, статус и точная дата окончания. При истечении включается FREE; пользовательские файлы и игровые настройки не удаляются.
 
 ## Границы этапа
