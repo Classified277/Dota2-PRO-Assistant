@@ -545,6 +545,8 @@ def test_expiry_warning_appears_at_seven_and_three_day_thresholds():
     entitlement=Entitlement(tier=result["tier"],status=result["status"],
                              expires_at=result["expires_at"],renewal_notice=result["renewal_notice"])
     assert "3 дня" in entitlement.status_label
+    import time
+    assert time.strftime("%d.%m.%Y", time.localtime(entitlement.expires_at)) in entitlement.status_label
 
 def test_expiry_notice_claim_is_once_per_expiry_threshold(tmp_path, monkeypatch):
     from intelligence_engine.license_manager import LicenseManager
@@ -777,6 +779,12 @@ if deployment_doc.is_file():
 manager_path = ROOT / "intelligence_engine" / "license_manager.py"
 if manager_path.is_file():
     manager = manager_path.read_text(encoding="utf-8")
+    if "import time\\n" not in manager:
+        future_anchor = "from __future__ import annotations\\n"
+        if future_anchor in manager:
+            manager = manager.replace(future_anchor, future_anchor + "import time\\n", 1)
+        else:
+            manager = "import time\\n" + manager
     old_expiry = "    if current > expires_at:\n        status = \"expired\""
     new_expiry = "    if current >= expires_at:\n        status = \"expired\""
     if old_expiry in manager:
@@ -878,11 +886,14 @@ if manager_path.is_file():
 '''
     new_status_label = '''    def status_label(self) -> str:
         base = STATUS_LABELS.get(self.status, STATUS_LABELS["invalid"])
+        date_label = ""
+        if self.expires_at > 0:
+            date_label = " · действует до " + time.strftime("%d.%m.%Y", time.localtime(self.expires_at))
         if self.renewal_notice == "3d":
-            return base + " · срок истекает через 3 дня"
+            return base + date_label + " · срок истекает через 3 дня"
         if self.renewal_notice == "7d":
-            return base + " · срок истекает в течение 7 дней"
-        return base
+            return base + date_label + " · срок истекает в течение 7 дней"
+        return base + date_label
 '''
     if old_status_label in manager:
         manager = manager.replace(old_status_label, new_status_label, 1)
