@@ -552,18 +552,18 @@ for rel, content in files.items():
 api_path = ROOT / "license_server" / "app.py"
 if api_path.is_file():
     api = api_path.read_text(encoding="utf-8")
-    import_anchor = "import secrets\\n"
+    import_anchor = "import secrets\n"
     if "from license_server.subscription_store import SubscriptionStore" not in api:
         if import_anchor not in api:
             raise SystemExit("Stage 44 API import anchor missing")
-        api = api.replace(import_anchor, "import secrets\\nimport base64\\nimport os\\n", 1)
-        service_anchor = "from license_server.service import LicenseService, ServiceError\\n"
+        api = api.replace(import_anchor, "import secrets\nimport base64\nimport os\n", 1)
+        service_anchor = "from license_server.service import LicenseService, ServiceError\n"
         if service_anchor not in api:
             raise SystemExit("Stage 44 API service import anchor missing")
         api = api.replace(service_anchor, service_anchor +
-            "from license_server.subscription_store import SubscriptionStore\\n"
-            "from license_server.subscription_service import SubscriptionLifecycleService\\n", 1)
-    route_anchor = "    app.state.license_service = service\\n"
+            "from license_server.subscription_store import SubscriptionStore\n"
+            "from license_server.subscription_service import SubscriptionLifecycleService\n", 1)
+    route_anchor = "    app.state.license_service = service\n"
     route_code = r'''
     webhook_secret_text = os.getenv("LICENSE_PAYMENT_WEBHOOK_SECRET", "").strip()
     if webhook_secret_text:
@@ -616,7 +616,7 @@ if api_path.is_file():
     if route_code.strip() not in api:
         if route_anchor not in api:
             raise SystemExit("Stage 44 API route insertion anchor missing")
-        api = api.replace(route_anchor, route_anchor + route_code + "\\n", 1)
+        api = api.replace(route_anchor, route_anchor + route_code + "\n", 1)
     api_path.write_text(api, encoding="utf-8")
 
 print("Stage 44 subscription lifecycle module, tests and documentation generated.")
