@@ -140,7 +140,6 @@ jobs:
         run: |
           python apply_stage45_license_entitlement_link.py
           python -m py_compile license_server/subscriptions.py license_server/subscription_store.py license_server/subscription_service.py tests/test_license_server_stage45_entitlement_link.py
-          python -m pytest -q tests/test_license_server_stage45_entitlement_link.py
 
       - name: Install license server dependencies
         run: |
@@ -149,6 +148,9 @@ jobs:
 
       - name: Apply PostgreSQL migrations
         run: python -m license_server.postgres_backend migrate
+
+      - name: Run Stage 45 license entitlement link tests
+        run: python -m pytest -q tests/test_license_server_stage45_entitlement_link.py
 
       - name: Compile and run PostgreSQL unit and integration tests
         run: |
