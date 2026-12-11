@@ -779,12 +779,12 @@ if deployment_doc.is_file():
 manager_path = ROOT / "intelligence_engine" / "license_manager.py"
 if manager_path.is_file():
     manager = manager_path.read_text(encoding="utf-8")
-    if "import time\\n" not in manager:
-        future_anchor = "from __future__ import annotations\\n"
+    if "import time\n" not in manager:
+        future_anchor = "from __future__ import annotations\n"
         if future_anchor in manager:
-            manager = manager.replace(future_anchor, future_anchor + "import time\\n", 1)
+            manager = manager.replace(future_anchor, future_anchor + "import time\n", 1)
         else:
-            manager = "import time\\n" + manager
+            manager = "import time\n" + manager
     old_expiry = "    if current > expires_at:\n        status = \"expired\""
     new_expiry = "    if current >= expires_at:\n        status = \"expired\""
     if old_expiry in manager:
