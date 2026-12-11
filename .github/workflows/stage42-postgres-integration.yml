@@ -121,6 +121,9 @@ jobs:
           python -m py_compile license_server/ops.py tests/test_license_server_stage43_ops.py
           python -m pytest -q tests/test_license_server_stage43_ops.py
 
+      - name: Install Stage 44 API test dependencies
+        run: python -m pip install -r license_server/requirements.txt
+
       - name: Apply Stage 44 subscription lifecycle
         run: |
           python apply_stage44_license_lifecycle.py
