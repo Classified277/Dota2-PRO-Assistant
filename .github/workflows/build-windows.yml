@@ -13,6 +13,7 @@ on:
       - "apply_stage35_enemy_intelligence.py"
       - "apply_stage36_live_match_sync.py"
       - "apply_stage37_replay_analyzer.py"
+      - "apply_stage38_player_analytics.py"
 
 permissions:
   contents: read
@@ -133,6 +134,14 @@ jobs:
           python apply_stage37_replay_analyzer.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m py_compile app.py intelligence_engine/replay_validation.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Apply Stage 38 Player Analytics 2.0
+        shell: pwsh
+        run: |
+          python apply_stage38_player_analytics.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile app.py intelligence_engine/modules/player_analytics.py intelligence_engine/modules/performance.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
