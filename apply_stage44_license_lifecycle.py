@@ -248,6 +248,85 @@ class SubscriptionStore:
                     raise ValueError("payment event ID was replayed with different payload")
                 return False
 
+
+    def apply_provider_event(self, *, event_id: str, raw_payload: bytes, account_id: str,
+                             event_type: str, now: int, tier: str | None = None,
+                             period_seconds: int | None = None,
+                             subscription_id: str = "") -> tuple[bool, Subscription | None]:
+        """Atomically claim a signed provider event and apply its entitlement change."""
+        if not account_id or len(account_id) > 128 or not event_id or len(event_id) > 200:
+            raise ValueError("invalid account or event identifier")
+        if type(now) is not int or not isinstance(raw_payload, bytes):
+            raise ValueError("invalid event payload or timestamp")
+        digest = hashlib.sha256(raw_payload).hexdigest()
+        def transition(current):
+            if event_type == "payment.succeeded":
+                if tier not in {"pro", "pro_plus"} or type(period_seconds) is not int or period_seconds <= 0:
+                    raise ValueError("payment.succeeded requires a valid tier and positive period_seconds")
+                base = max(now, current.expires_at) if current else now
+                return Subscription(tier, SubscriptionStatus.ACTIVE, base + period_seconds,
+                                    subscription_id or (current.subscription_id if current else ""))
+            if current is None:
+                raise ValueError("subscription event references an unknown account subscription")
+            if event_type == "subscription.cancelled":
+                from .subscriptions import cancel_at_period_end
+                return cancel_at_period_end(current, now)
+            if event_type == "subscription.expired":
+                return Subscription(current.tier, SubscriptionStatus.EXPIRED,
+                                    current.expires_at, current.subscription_id)
+            if event_type in {"payment.refunded", "payment.chargeback", "subscription.revoked"}:
+                from .subscriptions import revoke_subscription
+                return revoke_subscription(current)
+            raise ValueError("unsupported provider event type")
+        if self.sqlite_path:
+            with sqlite3.connect(self.sqlite_path, timeout=10, isolation_level=None) as db:
+                db.execute("BEGIN IMMEDIATE")
+                try:
+                    prior = db.execute("SELECT payload_sha256 FROM subscription_payment_events WHERE event_id=?",
+                                       (event_id,)).fetchone()
+                    if prior:
+                        if prior[0] != digest:
+                            raise ValueError("payment event ID was replayed with different payload")
+                        db.rollback()
+                        return False, None
+                    row = db.execute("SELECT tier,status,expires_at,subscription_id FROM subscriptions WHERE account_id=?",
+                                     (account_id,)).fetchone()
+                    current = Subscription(row[0], SubscriptionStatus(row[1]), int(row[2]), row[3]) if row else None
+                    updated = transition(current)
+                    db.execute("INSERT INTO subscription_payment_events(event_id,payload_sha256,processed_at) VALUES(?,?,?)",
+                               (event_id, digest, now))
+                    db.execute("""INSERT INTO subscriptions(account_id,tier,status,expires_at,subscription_id,updated_at)
+                        VALUES(?,?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET
+                        tier=excluded.tier,status=excluded.status,expires_at=excluded.expires_at,
+                        subscription_id=excluded.subscription_id,updated_at=excluded.updated_at""",
+                        (account_id, updated.tier, updated.status.value, updated.expires_at, updated.subscription_id, now))
+                    db.commit()
+                    return True, updated
+                except Exception:
+                    db.rollback()
+                    raise
+        with self._connect_pg() as db:
+            with db.transaction():
+                db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (account_id,))
+                prior = db.execute("SELECT payload_sha256 FROM subscription_payment_events WHERE event_id=%s",
+                                   (event_id,)).fetchone()
+                if prior:
+                    if prior[0] != digest:
+                        raise ValueError("payment event ID was replayed with different payload")
+                    return False, None
+                row = db.execute("""SELECT tier,status,expires_at,subscription_id FROM subscriptions
+                    WHERE account_id=%s FOR UPDATE""", (account_id,)).fetchone()
+                current = Subscription(row[0], SubscriptionStatus(row[1]), int(row[2]), row[3]) if row else None
+                updated = transition(current)
+                db.execute("INSERT INTO subscription_payment_events(event_id,payload_sha256,processed_at) VALUES(%s,%s,%s)",
+                           (event_id, digest, now))
+                db.execute("""INSERT INTO subscriptions(account_id,tier,status,expires_at,subscription_id,updated_at)
+                    VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(account_id) DO UPDATE SET
+                    tier=EXCLUDED.tier,status=EXCLUDED.status,expires_at=EXCLUDED.expires_at,
+                    subscription_id=EXCLUDED.subscription_id,updated_at=EXCLUDED.updated_at""",
+                    (account_id, updated.tier, updated.status.value, updated.expires_at, updated.subscription_id, now))
+                return True, updated
+
     def mark_notification_sent(self, account_id: str, threshold_seconds: int, now: int) -> bool:
         if not account_id or type(threshold_seconds) is not int or threshold_seconds not in (7*86400,3*86400,0):
             raise ValueError("invalid notification key")
@@ -323,6 +402,39 @@ CREATE TABLE subscription_notifications (
     PRIMARY KEY (account_id, threshold_seconds)
 );
 ''',
+"license_server/subscription_service.py": r'''
+"""Signed provider webhook orchestration for subscription lifecycle."""
+from __future__ import annotations
+from .payment_webhook import verify_hmac_webhook
+
+class SubscriptionLifecycleService:
+    def __init__(self, store, webhook_secret: bytes, *, tolerance_seconds: int = 300):
+        if not isinstance(webhook_secret, bytes) or len(webhook_secret) < 32:
+            raise ValueError("webhook secret must contain at least 32 bytes")
+        self.store = store
+        self.webhook_secret = webhook_secret
+        self.tolerance_seconds = tolerance_seconds
+
+    def handle_webhook(self, *, raw_body: bytes, event_id: str, timestamp: str,
+                       signature: str, now: int):
+        payload = verify_hmac_webhook(
+            raw_body, event_id=event_id, timestamp=timestamp, signature=signature,
+            secret=self.webhook_secret, now=now,
+            tolerance_seconds=self.tolerance_seconds,
+        )
+        if str(payload.get("id", "")) != event_id:
+            raise PermissionError("webhook payload must contain the matching event ID")
+        account_id = payload.get("account_id")
+        event_type = payload.get("type")
+        if not isinstance(account_id, str) or not isinstance(event_type, str):
+            raise ValueError("webhook must contain account_id and type")
+        return self.store.apply_provider_event(
+            event_id=event_id, raw_payload=raw_body, account_id=account_id,
+            event_type=event_type, now=now, tier=payload.get("tier"),
+            period_seconds=payload.get("period_seconds"),
+            subscription_id=payload.get("subscription_id", ""),
+        )
+''',
 "tests/test_license_server_stage44_store.py": r'''
 import hashlib, hmac, json
 import pytest
@@ -361,6 +473,29 @@ def test_webhook_signature_timestamp_and_payload():
     with pytest.raises(PermissionError):
         verify_hmac_webhook(body,event_id="evt-1",timestamp=ts,signature=sig,
                             secret=secret,now=2000)
+
+def test_signed_provider_events_atomically_renew_cancel_and_revoke(tmp_path):
+    from license_server.subscription_service import SubscriptionLifecycleService
+    store=SubscriptionStore(sqlite_path=str(tmp_path/"lifecycle.sqlite3")); store.initialize()
+    secret=b"w"*32; service=SubscriptionLifecycleService(store,secret)
+    def send(event):
+        body=json.dumps(event,separators=(",",":")).encode(); ts="1000"
+        sig=hmac.new(secret,ts.encode()+b"."+event["id"].encode()+b"."+body,hashlib.sha256).hexdigest()
+        return service.handle_webhook(raw_body=body,event_id=event["id"],timestamp=ts,
+                                      signature=sig,now=1000)
+    event={"id":"evt-pay-1","type":"payment.succeeded","account_id":"acct-2",
+           "tier":"pro_plus","period_seconds":30*86400,"subscription_id":"sub-2"}
+    applied, sub=send(event)
+    assert applied and sub.tier=="pro_plus" and sub.expires_at==1000+30*86400
+    replay, replay_sub=send(event)
+    assert replay is False and replay_sub is None
+    cancel={"id":"evt-cancel-1","type":"subscription.cancelled","account_id":"acct-2"}
+    applied, sub=send(cancel)
+    assert applied and sub.status==SubscriptionStatus.CANCEL_AT_PERIOD_END
+    refund={"id":"evt-refund-1","type":"payment.refunded","account_id":"acct-2"}
+    applied, sub=send(refund)
+    assert applied and sub.status==SubscriptionStatus.REVOKED
+    assert store.get("acct-2").status==SubscriptionStatus.REVOKED
 ''',
 
 "STAGE44_LICENSE_LIFECYCLE_RU.md": """# Stage 44 — License Lifecycle & Subscription Management
