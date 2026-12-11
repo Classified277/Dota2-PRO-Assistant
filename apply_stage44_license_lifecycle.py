@@ -43,8 +43,11 @@ def notifications_due(subscription: Subscription, now: int, sent: set[int] | Non
     """Return unsent reminder offsets (7d, 3d, 0) once threshold reached."""
     sent = sent or set()
     remaining = subscription.expires_at - now
-    thresholds = (7 * 86400, 3 * 86400, 0)
-    return tuple(day for day in thresholds if day not in sent and remaining <= day and remaining >= 0)
+    thresholds = (7 * 86400, 3 * 86400)
+    due = [day for day in thresholds if day not in sent and 0 < remaining <= day]
+    if remaining <= 0 and 0 not in sent:
+        due.append(0)
+    return tuple(due)
 
 def cancel_at_period_end(subscription: Subscription) -> Subscription:
     if subscription.status == SubscriptionStatus.EXPIRED:
