@@ -552,7 +552,7 @@ def test_exact_expiry_boundary_removes_paid_tier():
     result=verify_license_token(token,device_id="d"*32,public_keys=keys,now=now)
     assert result["tier"]=="free" and result["status"]=="expired"
     assert result["renewal_notice"] is None
-'''
+''',
 
 "STAGE44_LICENSE_LIFECYCLE_RU.md": """# Stage 44 — License Lifecycle & Subscription Management
 
