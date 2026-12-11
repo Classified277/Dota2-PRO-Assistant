@@ -479,6 +479,7 @@ def test_payment_webhook_route_is_opt_in(tmp_path, monkeypatch):
     from license_server.app import create_app
     from license_server.config import LicenseServerSettings
     monkeypatch.delenv("LICENSE_PAYMENT_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("LICENSE_SERVER_DATABASE_URL", raising=False)
     settings=LicenseServerSettings(
         database_path=str(tmp_path/"api.sqlite3"), signing_key_id="test-key",
         signing_private_key=b"k"*32, key_pepper=b"p"*32, admin_token="a"*32)
