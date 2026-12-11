@@ -64,6 +64,8 @@ def install_gsi_config_in_folder(folder: str | Path, config_text: str, filename:
     return path
 '''
 
+module.write_text(source, encoding="utf-8")
+
 app = Path("app.py")
 source = app.read_text(encoding="utf-8")
 old_import = "from dota_install import discover_dota_install, install_gsi_config"
