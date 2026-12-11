@@ -7,6 +7,7 @@ on:
     paths:
       - "Dota2PROAssistant_5.1.0-beta.1_FullProgram_Stage30_Source.zip"
       - ".github/workflows/build-windows.yml"
+      - "apply_stage32_gep_lifecycle.py"
 
 permissions:
   contents: read
@@ -58,6 +59,14 @@ jobs:
           python apply_stage31_steam_sync.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m py_compile app.py steam_autoconnect.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Apply Stage 32 GEP lifecycle synchronization
+        shell: pwsh
+        run: |
+          python apply_stage32_gep_lifecycle.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile app.py intelligence_engine/overwolf_dota.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
