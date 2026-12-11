@@ -24,6 +24,8 @@ on:
       - "apply_stage42_runtime_store.py"
       - "apply_stage42_runtime_tests.py"
       - "apply_stage42_sqlite_import.py"
+      - "apply_stage43_operations.py"
+      - "apply_stage44_license_lifecycle.py"
       - "audit_stage42_sqlite_schema.py"
       - "stage41_source_patch_minimal.tar.gz.b64"
       - "apply_stage38_player_analytics.py"
