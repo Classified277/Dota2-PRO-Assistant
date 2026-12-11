@@ -20,6 +20,8 @@ on:
       - "apply_stage44_license_lifecycle.py"
       - "apply_stage45_license_entitlement_link.py"
       - "apply_stage46_license_ownership.py"
+      - "apply_stage47_account_sessions.py"
+      - "tests/test_license_server_stage47_accounts.py"
       - "tests/test_license_server_stage46_ownership.py"
       - "STAGE46_LICENSE_OWNERSHIP_RU.md"
       - "tests/test_license_server_stage45_entitlement_link.py"
@@ -149,6 +151,11 @@ jobs:
           python apply_stage46_license_ownership.py
           python -m py_compile license_server/subscription_store.py tests/test_license_server_stage46_ownership.py
 
+      - name: Apply Stage 47 account and session foundation
+        run: |
+          python apply_stage47_account_sessions.py
+          python -m py_compile license_server/accounts.py tests/test_license_server_stage47_accounts.py
+
       - name: Install license server dependencies
         run: |
           python -m pip install --upgrade pip
@@ -162,6 +169,9 @@ jobs:
 
       - name: Run Stage 46 license ownership tests
         run: python -m pytest -q tests/test_license_server_stage46_ownership.py
+
+      - name: Run Stage 47 account/session tests
+        run: python -m pytest -q tests/test_license_server_stage47_accounts.py
 
       - name: Compile and run PostgreSQL unit and integration tests
         run: |
