@@ -126,6 +126,8 @@ jobs:
           python apply_stage44_license_lifecycle.py
           python -m py_compile license_server/subscriptions.py tests/test_license_server_stage44_subscriptions.py
           python -m pytest -q tests/test_license_server_stage44_subscriptions.py
+          python -m py_compile license_server/subscription_store.py license_server/payment_webhook.py tests/test_license_server_stage44_store.py
+          python -m pytest -q tests/test_license_server_stage44_store.py
 
       - name: Install license server dependencies
         run: |
