@@ -191,7 +191,8 @@ def import_sqlite_database(sqlite_path: str | Path, database_url: str | None = N
                 for table, _, _ in TABLES:
                     sql, columns, order = statements[table]
                     for batch in _read_batches(source, table, columns, order):
-                        pg.executemany(sql, batch)
+                        with pg.cursor() as cursor:
+                            cursor.executemany(sql, batch)
 
                 pg.execute(
                     """SELECT setval(
