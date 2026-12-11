@@ -47,7 +47,7 @@ def notifications_due(subscription: Subscription, now: int, sent: set[int] | Non
     return tuple(day for day in thresholds if day not in sent and remaining <= day and remaining >= 0)
 
 def cancel_at_period_end(subscription: Subscription) -> Subscription:
-    if effective_status(subscription, subscription.expires_at) == SubscriptionStatus.EXPIRED:
+    if subscription.status == SubscriptionStatus.EXPIRED:
         return subscription
     return Subscription(subscription.tier, SubscriptionStatus.CANCEL_AT_PERIOD_END,
                         subscription.expires_at, subscription.subscription_id)
