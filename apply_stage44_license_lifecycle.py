@@ -933,8 +933,8 @@ if app_path.is_file():
         app_source = app_source.replace(live_anchor, live_guard + live_anchor, 1)
 
 
-    scan_anchor = "    def scan_enemy_pick_region(self):\\n"
-    scan_guard = '        if not self.license_manager.allows("advanced_enemy_intelligence"):\\n            if hasattr(self, "screen_pick_status"): self.screen_pick_status.setText("Распознавание пиков доступно в PRO.")\\n            return\\n'
+    scan_anchor = "    def scan_enemy_pick_region(self):\n"
+    scan_guard = '        if not self.license_manager.allows("advanced_enemy_intelligence"):\n            if hasattr(self, "screen_pick_status"): self.screen_pick_status.setText("Распознавание пиков доступно в PRO.")\n            return\n'
     if scan_guard.strip() not in app_source:
         if scan_anchor not in app_source:
             raise SystemExit("Stage 44 enemy scan gate anchor missing")
