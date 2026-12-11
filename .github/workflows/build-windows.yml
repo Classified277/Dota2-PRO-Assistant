@@ -10,6 +10,7 @@ on:
       - "apply_stage32_gep_lifecycle.py"
       - "apply_stage33_gep_feature_audit.py"
       - "apply_stage34_team_draft.py"
+      - "apply_stage35_enemy_intelligence.py"
 
 permissions:
   contents: read
@@ -87,6 +88,14 @@ jobs:
           python apply_stage34_team_draft.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m py_compile app.py intelligence_engine/overwolf_dota.py intelligence_engine/player_profiles.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Apply Stage 35 Enemy Intelligence 2.0
+        shell: pwsh
+        run: |
+          python apply_stage35_enemy_intelligence.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile app.py intelligence_engine/overwolf_dota.py intelligence_engine/modules/enemy_intelligence.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
