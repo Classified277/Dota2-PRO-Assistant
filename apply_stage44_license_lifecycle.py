@@ -985,7 +985,7 @@ if app_path.is_file():
         current = manager.entitlement.tier_label if manager is not None else "FREE"
         QMessageBox.information(
             self, "Функция по подписке",
-            f"{feature_label} доступна в тарифе {required}.\n"
+            f"{feature_label} доступна в тарифе {required}.\\n"
             f"Текущий тариф: {current}. Данные и настройки сохранены; открой Настройки → Лицензия.",
         )
         self.show_page("Settings")
