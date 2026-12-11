@@ -619,4 +619,40 @@ if api_path.is_file():
         api = api.replace(route_anchor, route_anchor + route_code + "\n", 1)
     api_path.write_text(api, encoding="utf-8")
 
+
+deployment_doc = ROOT / "LICENSE_SERVER_DEPLOYMENT_RU.md"
+webhook_docs = """
+## Stage 44 — подписки и платёжные webhook
+
+Маршрут `POST /v1/webhooks/payment` включается только при настройке
+`LICENSE_PAYMENT_WEBHOOK_SECRET`. Значение — base64url от ровно 32 случайных
+байт; хранить его только в secret manager/environment, не в Git и не в ZIP.
+
+Подпись: `HMAC-SHA256(secret, timestamp + "." + event_id + "." + raw_body)`.
+Передавать заголовки `X-Event-Id`, `X-Timestamp`, `X-Signature: sha256=<hex>`.
+Timestamp должен быть в пределах 300 секунд от времени сервера. Идентификатор
+события обязан совпадать с JSON-полем `id`. Размер запроса ограничен API middleware.
+
+Канонические события адаптера:
+- `payment.succeeded`: обязательны `account_id`, `tier` (pro/pro_plus),
+  `period_seconds` (положительное целое); необязательно `subscription_id`.
+- `subscription.cancelled`: сохраняет доступ до уже оплаченного `expires_at`.
+- `subscription.expired`: фиксирует окончание срока.
+- `payment.refunded`, `payment.chargeback`, `subscription.revoked`:
+  немедленно снимают платные права.
+
+Повторный event ID с тем же телом безопасно игнорируется; тот же ID с другим
+телом отклоняется. Обновление подписки и запись события атомарны. Для PostgreSQL
+перед включением webhook применить миграции до `0009_subscription_lifecycle.sql`.
+
+Это provider-neutral контракт, не готовая интеграция Stripe/PayPal/иной платформы:
+перед production необходимо реализовать и проверить маппинг реальных подписанных
+событий выбранного провайдера. Без `LICENSE_PAYMENT_WEBHOOK_SECRET` endpoint не
+регистрируется и платёжные события не принимаются.
+"""
+if deployment_doc.is_file():
+    current = deployment_doc.read_text(encoding="utf-8")
+    if "## Stage 44 — подписки и платёжные webhook" not in current:
+        deployment_doc.write_text(current.rstrip() + "\\n\\n" + webhook_docs.strip() + "\\n", encoding="utf-8")
+
 print("Stage 44 subscription lifecycle module, tests and documentation generated.")
