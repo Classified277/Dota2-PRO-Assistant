@@ -514,6 +514,46 @@ def test_signed_provider_events_atomically_renew_cancel_and_revoke(tmp_path):
     assert store.get("acct-2").status==SubscriptionStatus.REVOKED
 ''',
 
+
+"tests/test_license_manager_stage44_expiry.py": r'''
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives import serialization
+from intelligence_engine.license_manager import verify_license_token, build_token_for_test, Entitlement
+
+def make_token(now, expires_at):
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw)
+    payload = {
+        "schema_version": 1, "tier": "pro_plus", "license_id": "lic-stage44",
+        "device_id": "d" * 32, "issued_at": now - 60,
+        "refresh_after": now + 3600,
+        "offline_grace_until": min(expires_at, now + 3600 + 72 * 3600),
+        "expires_at": expires_at,
+    }
+    token = build_token_for_test(payload, private, "stage44-test")
+    return token, {"stage44-test": public}
+
+def test_expiry_warning_appears_at_seven_and_three_day_thresholds():
+    now=2_000_000
+    token, keys=make_token(now,now+6*86400)
+    result=verify_license_token(token,device_id="d"*32,public_keys=keys,now=now)
+    assert result["tier"]=="pro_plus" and result["renewal_notice"]=="7d"
+    token, keys=make_token(now,now+2*86400)
+    result=verify_license_token(token,device_id="d"*32,public_keys=keys,now=now)
+    assert result["renewal_notice"]=="3d" and result["days_remaining"]==2
+    entitlement=Entitlement(tier=result["tier"],status=result["status"],
+                             expires_at=result["expires_at"],renewal_notice=result["renewal_notice"])
+    assert "3 дня" in entitlement.status_label
+
+def test_exact_expiry_boundary_removes_paid_tier():
+    now=2_000_000
+    token, keys=make_token(now,now)
+    result=verify_license_token(token,device_id="d"*32,public_keys=keys,now=now)
+    assert result["tier"]=="free" and result["status"]=="expired"
+    assert result["renewal_notice"] is None
+'''
+
 "STAGE44_LICENSE_LIFECYCLE_RU.md": """# Stage 44 — License Lifecycle & Subscription Management
 
 ## Реализованное доменное ядро
@@ -655,5 +695,94 @@ if deployment_doc.is_file():
     current = deployment_doc.read_text(encoding="utf-8")
     if "## Stage 44 — подписки и платёжные webhook" not in current:
         deployment_doc.write_text(current.rstrip() + "\n\n" + webhook_docs.strip() + "\n", encoding="utf-8")
+
+
+# Client-side expiry visibility; paid feature enforcement still comes from the signed server token.
+manager_path = ROOT / "intelligence_engine" / "license_manager.py"
+if manager_path.is_file():
+    manager = manager_path.read_text(encoding="utf-8")
+    old_expiry = "    if current > expires_at:\\n        status = \"expired\""
+    new_expiry = "    if current >= expires_at:\\n        status = \"expired\""
+    if old_expiry in manager:
+        manager = manager.replace(old_expiry, new_expiry, 1)
+    if '"renewal_notice":' not in manager:
+        old_return = '''    return {
+        "tier": effective_tier,
+        "status": status,
+        "license_id": license_id,
+        "issued_at": issued_at,
+        "expires_at": expires_at,
+        "refresh_after": refresh_after,
+        "offline_grace_until": offline_grace_until,
+        "features": features_for_tier(effective_tier),
+        "token_payload": payload,
+    }
+'''
+        new_return = '''    remaining_seconds = max(0, expires_at - current)
+    days_remaining = (remaining_seconds + 86399) // 86400
+    renewal_notice = None
+    if current < expires_at and remaining_seconds <= 3 * 86400:
+        renewal_notice = "3d"
+    elif current < expires_at and remaining_seconds <= 7 * 86400:
+        renewal_notice = "7d"
+    return {
+        "tier": effective_tier,
+        "status": status,
+        "license_id": license_id,
+        "issued_at": issued_at,
+        "expires_at": expires_at,
+        "refresh_after": refresh_after,
+        "offline_grace_until": offline_grace_until,
+        "days_remaining": days_remaining,
+        "renewal_notice": renewal_notice,
+        "features": features_for_tier(effective_tier),
+        "token_payload": payload,
+    }
+'''
+        if old_return not in manager:
+            raise SystemExit("Stage 44 license manager token result anchor missing")
+        manager = manager.replace(old_return, new_return, 1)
+    old_entitlement = '''    features: tuple[str, ...] = ()
+
+    @property
+    def tier_label'''
+    new_entitlement = '''    features: tuple[str, ...] = ()
+    days_remaining: int | None = None
+    renewal_notice: str | None = None
+
+    @property
+    def tier_label'''
+    if old_entitlement in manager:
+        manager = manager.replace(old_entitlement, new_entitlement, 1)
+    old_status_label = '''    def status_label(self) -> str:
+        return STATUS_LABELS.get(self.status, STATUS_LABELS["invalid"])
+'''
+    new_status_label = '''    def status_label(self) -> str:
+        base = STATUS_LABELS.get(self.status, STATUS_LABELS["invalid"])
+        if self.renewal_notice == "3d":
+            return base + " · срок истекает через 3 дня"
+        if self.renewal_notice == "7d":
+            return base + " · срок истекает в течение 7 дней"
+        return base
+'''
+    if old_status_label in manager:
+        manager = manager.replace(old_status_label, new_status_label, 1)
+    old_entitlement_build = '''            features=tuple(result.get("features", ())),
+        )'''
+    new_entitlement_build = '''            features=tuple(result.get("features", ())),
+            days_remaining=result.get("days_remaining"),
+            renewal_notice=result.get("renewal_notice"),
+        )'''
+    if old_entitlement_build in manager:
+        manager = manager.replace(old_entitlement_build, new_entitlement_build, 1)
+    old_activate_build = '''            expires_at=result["expires_at"], features=tuple(result["features"]),
+        )'''
+    new_activate_build = '''            expires_at=result["expires_at"], features=tuple(result["features"]),
+            days_remaining=result.get("days_remaining"),
+            renewal_notice=result.get("renewal_notice"),
+        )'''
+    if old_activate_build in manager:
+        manager = manager.replace(old_activate_build, new_activate_build, 1)
+    manager_path.write_text(manager, encoding="utf-8")
 
 print("Stage 44 subscription lifecycle module, tests and documentation generated.")
