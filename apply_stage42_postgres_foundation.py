@@ -386,6 +386,71 @@ class PostgresLicenseRepository:
                 )
                 return True
 ''',
+"tests/test_license_server_stage42_integration.py": r'''
+import hashlib
+import os
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import pytest
+
+from license_server.postgres_backend import migrate, migration_status
+from license_server.postgres_repository import PostgresLicenseRepository
+
+pytestmark = pytest.mark.skipif(
+    not os.getenv("LICENSE_SERVER_DATABASE_URL"),
+    reason="PostgreSQL integration tests require LICENSE_SERVER_DATABASE_URL",
+)
+
+
+def digest():
+    return hashlib.sha256(os.urandom(48)).digest()
+
+
+def test_real_postgres_migrations_and_license_lifecycle():
+    assert migrate() == []
+    status = migration_status()
+    assert status["pending"] == []
+    assert status["drifted"] == []
+    assert status["unknown"] == []
+
+    repo = PostgresLicenseRepository()
+    account_id = str(uuid4())
+    key_id = str(uuid4())
+    device_id = str(uuid4())
+    key_hash = digest()
+    fingerprint = digest()
+
+    repo.create_account(account_id, "pro")
+    repo.issue_license_key(key_id, account_id, key_hash, max_devices=1)
+    assert repo.activate_device(account_id, key_hash, fingerprint, device_id) == "activated"
+    assert repo.activate_device(account_id, key_hash, fingerprint, str(uuid4())) == "already_active"
+    assert repo.activate_device(account_id, key_hash, digest(), str(uuid4())) == "license_invalid"
+    assert repo.activate_device(account_id, key_hash, digest(), str(uuid4())) == "device_limit"
+    assert repo.deactivate_device(account_id, fingerprint) is True
+    assert repo.deactivate_device(account_id, fingerprint) is False
+    assert repo.activate_device(account_id, key_hash, digest(), str(uuid4())) == "activated"
+    assert repo.revoke_license_key(key_hash) is True
+    assert repo.revoke_license_key(key_hash) is False
+    assert repo.activate_device(account_id, key_hash, digest(), str(uuid4())) == "license_invalid"
+
+
+def test_concurrent_activations_respect_account_device_limit():
+    repo = PostgresLicenseRepository()
+    account_id = str(uuid4())
+    key_hash = digest()
+    repo.create_account(account_id, "pro")
+    repo.issue_license_key(str(uuid4()), account_id, key_hash, max_devices=1)
+
+    def activate(_):
+        return PostgresLicenseRepository().activate_device(
+            account_id, key_hash, digest(), str(uuid4())
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(activate, range(2)))
+    assert sorted(outcomes) == ["activated", "device_limit"]
+''',
 "tests/test_license_server_stage42_repository.py": r'''
 from contextlib import contextmanager
 import pytest
