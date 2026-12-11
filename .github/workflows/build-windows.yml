@@ -425,7 +425,7 @@ jobs:
           python "$env:RUNNER_TEMP\patch_steam_test.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Apply Stage 55 Live Match freshness UI and expiry
+      - name: Apply Stage 54 Live Match freshness UI and expiry
         shell: pwsh
         run: |
           python apply_stage54_live_match_freshness_ui.py
