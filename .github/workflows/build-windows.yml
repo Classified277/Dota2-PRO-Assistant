@@ -8,6 +8,7 @@ on:
       - "Dota2PROAssistant_5.1.0-beta.1_FullProgram_Stage30_Source.zip"
       - ".github/workflows/build-windows.yml"
       - "apply_stage32_gep_lifecycle.py"
+      - "apply_stage33_gep_feature_audit.py"
 
 permissions:
   contents: read
@@ -67,6 +68,16 @@ jobs:
           python apply_stage32_gep_lifecycle.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m py_compile app.py intelligence_engine/overwolf_dota.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Apply Stage 33 GEP feature audit
+        shell: pwsh
+        run: |
+          python apply_stage33_gep_feature_audit.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile app.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check overwolf-prototype/main.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate source and enforce local-only statistics
