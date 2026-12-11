@@ -49,7 +49,7 @@ jobs:
         run: |
           python -m compileall -q .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $forbidden = @(("api" + "_get\("), ("item" + "Popularity"))
+          $forbidden = @((("api" + "_get\(")), (("item" + "Popularity")))
           $forbiddenMatches = Get-ChildItem -Recurse -File -Include *.py,*.md,*.json,*.js,*.yml,*.yaml,*.txt | Select-String -Pattern $forbidden -CaseSensitive:$false
           if ($forbiddenMatches) { $forbiddenMatches; throw "Forbidden remote statistics reference found" }
 
@@ -87,7 +87,13 @@ jobs:
 
       - name: Run offline release diagnostics
         shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
         run: |
+          chcp 65001
+          $env:PYTHONIOENCODING = "utf-8"
+          $env:PYTHONUTF8 = "1"
           python diagnose_installation.py --project . --json diagnostics.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
