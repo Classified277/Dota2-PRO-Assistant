@@ -1,0 +1,73 @@
+name: Build latest Dota 2 PRO Assistant EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage103.zip"
+      - ".github/workflows/build-latest-exe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout latest source archive
+        uses: actions/checkout@v4
+
+      - name: Extract and validate Stage 103 source
+        shell: pwsh
+        run: |
+          $archive = "Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage103.zip"
+          if (!(Test-Path $archive)) { throw "Latest Stage 103 source archive is missing." }
+          Expand-Archive -Path $archive -DestinationPath "$env:RUNNER_TEMP\d2pa-source" -Force
+          $project = Join-Path "$env:RUNNER_TEMP\d2pa-source" "work/src/dota_stage65"
+          if (!(Test-Path "$project/app.py")) { throw "app.py was not found in Stage 103 source." }
+          if (!(Test-Path "$project/requirements.txt")) { throw "requirements.txt is missing." }
+          if (!(Test-Path "$project/assets/dota2pro.ico")) { throw "Application icon is missing." }
+          if (!(Test-Path "$project/data")) { throw "Application data directory is missing." }
+          "D2PA_PROJECT=$project" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Set up Python 3.12 x64
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+
+      - name: Install application dependencies and PyInstaller
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r "$env:D2PA_PROJECT/requirements.txt" pyinstaller
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile-check application sources
+        shell: pwsh
+        run: |
+          Set-Location $env:D2PA_PROJECT
+          python -m compileall -q .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build standalone Windows EXE
+        shell: pwsh
+        run: |
+          Set-Location $env:D2PA_PROJECT
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant --collect-all PySide6 --collect-all shiboken6 --collect-all cv2 --collect-all numpy --collect-all vpk --collect-all cryptography --add-data "assets;assets" --add-data "data;data" --icon "assets/dota2pro.ico" app.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = "dist/Dota2PROAssistant.exe"
+          if (!(Test-Path $exe)) { throw "PyInstaller did not create the expected EXE." }
+          $size = (Get-Item $exe).Length
+          if ($size -lt 1000000) { throw "EXE is unexpectedly small ($size bytes)." }
+          Get-FileHash $exe -Algorithm SHA256 | Format-List
+
+      - name: Upload downloadable EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dota2PROAssistant-Windows-EXE-Stage103
+          path: ${{ env.D2PA_PROJECT }}/dist/Dota2PROAssistant.exe
+          if-no-files-found: error
+          retention-days: 30
