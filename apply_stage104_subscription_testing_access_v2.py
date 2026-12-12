@@ -1,13 +1,14 @@
 from pathlib import Path
 import argparse
-import runpy
+import subprocess
+import sys
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--project", required=True)
     root = Path(parser.parse_args().project)
-    patch = runpy.run_path(str(Path(__file__).with_name("apply_stage104_subscription_testing_access.py")))
-    patch["apply"](root)
+    original = Path(__file__).with_name("apply_stage104_subscription_testing_access.py")
+    subprocess.run([sys.executable, str(original), "--project", str(root)], check=True)
     channel = root / "build_channel.py"
     text = channel.read_text(encoding="utf-8").replace('BUILD_CHANNEL = "production"', 'BUILD_CHANNEL = "source_development"')
     channel.write_text(text, encoding="utf-8")
