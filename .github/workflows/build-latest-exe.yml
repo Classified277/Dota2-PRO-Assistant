@@ -1,4 +1,4 @@
-name: Build latest Dota 2 PRO Assistant EXE
+name: Stage 104 - Test Access and Windows Builds
 
 on:
   workflow_dispatch:
@@ -6,29 +6,31 @@ on:
     branches: [main]
     paths:
       - "Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage103.zip"
+      - "apply_stage104_subscription_testing_access.py"
       - ".github/workflows/build-latest-exe.yml"
 
 permissions:
   contents: read
 
 jobs:
-  build-exe:
+  build-stage104:
     runs-on: windows-latest
     steps:
-      - name: Checkout latest source archive
+      - name: Checkout source and Stage 104 patch
         uses: actions/checkout@v4
 
-      - name: Extract and validate Stage 103 source
+      - name: Extract Stage 103 and apply Stage 104
         shell: pwsh
         run: |
           $archive = "Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage103.zip"
-          if (!(Test-Path $archive)) { throw "Latest Stage 103 source archive is missing." }
-          Expand-Archive -Path $archive -DestinationPath "$env:RUNNER_TEMP\d2pa-source" -Force
-          $project = Join-Path "$env:RUNNER_TEMP\d2pa-source" "work/src/dota_stage65"
-          if (!(Test-Path "$project/app.py")) { throw "app.py was not found in Stage 103 source." }
-          if (!(Test-Path "$project/requirements.txt")) { throw "requirements.txt is missing." }
-          if (!(Test-Path "$project/assets/dota2pro.ico")) { throw "Application icon is missing." }
-          if (!(Test-Path "$project/data")) { throw "Application data directory is missing." }
+          if (!(Test-Path $archive)) { throw "Stage 103 source archive is missing." }
+          $source = Join-Path $env:RUNNER_TEMP "d2pa-stage104"
+          Expand-Archive -Path $archive -DestinationPath $source -Force
+          $project = Join-Path $source "work/src/dota_stage65"
+          if (!(Test-Path "$project/app.py")) { throw "app.py missing from source archive." }
+          python apply_stage104_subscription_testing_access.py --project $project
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "D2PA_SOURCE=$source" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "D2PA_PROJECT=$project" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Set up Python 3.12 x64
@@ -37,37 +39,88 @@ jobs:
           python-version: "3.12"
           architecture: "x64"
 
-      - name: Install application dependencies and PyInstaller
+      - name: Install dependencies
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install -r "$env:D2PA_PROJECT/requirements.txt" pyinstaller
+          python -m pip install -r "$env:D2PA_PROJECT/requirements.txt" pyinstaller pytest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Compile-check application sources
+      - name: Compile and run complete test suite
         shell: pwsh
         run: |
           Set-Location $env:D2PA_PROJECT
           python -m compileall -q .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build standalone Windows EXE
+      - name: Package Stage 104 source archive
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage104.zip"
+          python -c "import os,zipfile; root=os.environ['D2PA_SOURCE']; out=os.path.join(os.environ['RUNNER_TEMP'],'Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage104.zip'); z=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=9); [z.write(os.path.join(d,f),os.path.relpath(os.path.join(d,f),root)) for d,_,fs in os.walk(os.path.join(root,'work')) for f in fs]; z.close()"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path $out)) { throw "Stage 104 source archive was not created." }
+          Get-FileHash $out -Algorithm SHA256 | Format-List
+
+      - name: Prepare artifact directory
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/d2pa-artifacts" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage104.zip" "$env:RUNNER_TEMP/d2pa-artifacts/"
+
+      - name: Build private Developer/Test EXE
         shell: pwsh
         run: |
           Set-Location $env:D2PA_PROJECT
+          $channel = Get-Content "build_channel.py" -Raw
+          $channel = $channel.Replace('BUILD_CHANNEL = "production"', 'BUILD_CHANNEL = "developer_test"')
+          if ($channel -notmatch 'BUILD_CHANNEL = "developer_test"') { throw "Developer build marker update failed." }
+          Set-Content -Path "build_channel.py" -Value $channel -Encoding utf8
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant-DeveloperTest --collect-all PySide6 --collect-all shiboken6 --collect-all cv2 --collect-all numpy --collect-all vpk --collect-all cryptography --add-data "assets;assets" --add-data "data;data" --icon "assets/dota2pro.ico" app.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = "dist/Dota2PROAssistant-DeveloperTest.exe"
+          if (!(Test-Path $exe)) { throw "Developer/Test EXE was not created." }
+          Copy-Item $exe "$env:RUNNER_TEMP/d2pa-artifacts/"
+
+      - name: Build Production EXE with licensing enabled
+        shell: pwsh
+        run: |
+          Set-Location $env:D2PA_PROJECT
+          $channel = Get-Content "build_channel.py" -Raw
+          $channel = $channel.Replace('BUILD_CHANNEL = "developer_test"', 'BUILD_CHANNEL = "production"')
+          if ($channel -notmatch 'BUILD_CHANNEL = "production"') { throw "Production build marker update failed." }
+          Set-Content -Path "build_channel.py" -Value $channel -Encoding utf8
+          Remove-Item -Recurse -Force build,dist -ErrorAction SilentlyContinue
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant --collect-all PySide6 --collect-all shiboken6 --collect-all cv2 --collect-all numpy --collect-all vpk --collect-all cryptography --add-data "assets;assets" --add-data "data;data" --icon "assets/dota2pro.ico" app.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $exe = "dist/Dota2PROAssistant.exe"
-          if (!(Test-Path $exe)) { throw "PyInstaller did not create the expected EXE." }
-          $size = (Get-Item $exe).Length
-          if ($size -lt 1000000) { throw "EXE is unexpectedly small ($size bytes)." }
+          if (!(Test-Path $exe)) { throw "Production EXE was not created." }
+          Copy-Item $exe "$env:RUNNER_TEMP/d2pa-artifacts/"
           Get-FileHash $exe -Algorithm SHA256 | Format-List
 
-      - name: Upload downloadable EXE
+      - name: Upload Stage 104 source archive
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Windows-EXE-Stage103
-          path: ${{ env.D2PA_PROJECT }}/dist/Dota2PROAssistant.exe
+          name: Dota2PROAssistant-Latest-Source-Stage104
+          path: ${{ runner.temp }}/d2pa-artifacts/Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage104.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload private Developer/Test EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dota2PROAssistant-DeveloperTest-EXE-Stage104
+          path: ${{ runner.temp }}/d2pa-artifacts/Dota2PROAssistant-DeveloperTest.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Production EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dota2PROAssistant-Windows-EXE-Stage104
+          path: ${{ runner.temp }}/d2pa-artifacts/Dota2PROAssistant.exe
           if-no-files-found: error
           retention-days: 30
