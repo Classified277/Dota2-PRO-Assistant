@@ -1,0 +1,59 @@
+name: Publish latest Dota 2 PRO Assistant source
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage103.zip"
+      - ".github/workflows/publish-latest-source.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  publish-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout latest repository version
+        uses: actions/checkout@v4
+
+      - name: Validate latest source archive
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          archive = Path("Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage103.zip")
+          if not archive.is_file():
+              raise SystemExit(f"Source archive not found: {archive}")
+
+          with ZipFile(archive) as zf:
+              bad = zf.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP integrity check failed at: {bad}")
+              names = zf.namelist()
+              if not any(Path(name).name == "POST_STAGE103_FULL_AUDIT_RU.md" for name in names):
+                  raise SystemExit("Expected Stage 103 audit report is missing from the archive.")
+              if not any(Path(name).name == "app.py" for name in names):
+                  raise SystemExit("Application entry point app.py is missing from the archive.")
+
+          print(f"Validated {archive.name} ({archive.stat().st_size} bytes)")
+          PY
+
+      - name: Prepare downloadable artifact
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage103.zip" \
+             "dist/Dota2PROAssistant_5.1.0-beta.1_Latest_Source_Stage103.zip"
+          sha256sum "dist/Dota2PROAssistant_5.1.0-beta.1_Latest_Source_Stage103.zip"
+
+      - name: Upload latest source to Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dota2PROAssistant-Latest-Source-Stage103
+          path: dist/Dota2PROAssistant_5.1.0-beta.1_Latest_Source_Stage103.zip
+          if-no-files-found: error
+          retention-days: 30
