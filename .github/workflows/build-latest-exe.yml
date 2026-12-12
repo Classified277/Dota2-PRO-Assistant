@@ -7,6 +7,7 @@ on:
     paths:
       - "Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage103.zip"
       - "apply_stage104_subscription_testing_access.py"
+      - "apply_stage104_subscription_testing_access_v2.py"
       - ".github/workflows/build-latest-exe.yml"
 
 permissions:
@@ -28,7 +29,7 @@ jobs:
           Expand-Archive -Path $archive -DestinationPath $source -Force
           $project = Join-Path $source "work/src/dota_stage65"
           if (!(Test-Path "$project/app.py")) { throw "app.py missing from source archive." }
-          python apply_stage104_subscription_testing_access.py --project $project
+          python apply_stage104_subscription_testing_access_v2.py --project $project
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "D2PA_SOURCE=$source" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "D2PA_PROJECT=$project" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -39,12 +40,12 @@ jobs:
           python-version: "3.12"
           architecture: "x64"
 
-      - name: Install dependencies
+      - name: Install application and license-server test dependencies
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install -r "$env:D2PA_PROJECT/requirements.txt" pyinstaller pytest
+          python -m pip install -r "$env:D2PA_PROJECT/requirements.txt" -r "$env:D2PA_PROJECT/license_server/requirements.txt" pyinstaller pytest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Compile and run complete test suite
@@ -60,7 +61,7 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP "Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage104.zip"
-          python -c "import os,zipfile; root=os.environ['D2PA_SOURCE']; out=os.path.join(os.environ['RUNNER_TEMP'],'Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage104.zip'); z=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=9); [z.write(os.path.join(d,f),os.path.relpath(os.path.join(d,f),root)) for d,_,fs in os.walk(os.path.join(root,'work')) for f in fs]; z.close()"
+          python -c "import os,zipfile; root=os.environ['D2PA_SOURCE']; out=os.path.join(os.environ['RUNNER_TEMP'],'Dota2PROAssistant_5.1.0-beta.1_Full_Audit_Stage104.zip'); z=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=9); [z.write(os.path.join(d,f),os.path.relpath(os.path.join(d,f),root)) for d,_,fs in os.walk(os.path.join(root,'work')) for f in fs if '__pycache__' not in d and '.pytest_cache' not in d]; z.close()"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path $out)) { throw "Stage 104 source archive was not created." }
           Get-FileHash $out -Algorithm SHA256 | Format-List
@@ -76,7 +77,7 @@ jobs:
         run: |
           Set-Location $env:D2PA_PROJECT
           $channel = Get-Content "build_channel.py" -Raw
-          $channel = $channel.Replace('BUILD_CHANNEL = "production"', 'BUILD_CHANNEL = "developer_test"')
+          $channel = $channel.Replace('BUILD_CHANNEL = "source_development"', 'BUILD_CHANNEL = "developer_test"')
           if ($channel -notmatch 'BUILD_CHANNEL = "developer_test"') { throw "Developer build marker update failed." }
           Set-Content -Path "build_channel.py" -Value $channel -Encoding utf8
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant-DeveloperTest --collect-all PySide6 --collect-all shiboken6 --collect-all cv2 --collect-all numpy --collect-all vpk --collect-all cryptography --add-data "assets;assets" --add-data "data;data" --icon "assets/dota2pro.ico" app.py
