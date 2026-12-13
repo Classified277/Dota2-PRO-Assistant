@@ -1,4 +1,4 @@
-name: Build Windows — Stage128
+name: Build Windows — Stage128 Developer Test
 
 on:
   workflow_dispatch:
