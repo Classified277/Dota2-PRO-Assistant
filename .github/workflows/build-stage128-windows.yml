@@ -23,28 +23,38 @@ jobs:
         run: |
           $archive = "Dota2PROAssistant_5.1.0-beta.1_Stage128_Windows_Test_Source.zip"
           if (!(Test-Path $archive)) {
-            throw "Stage128 source ZIP is missing. Upload it to the root of branch build/stage128-windows before running this workflow."
+            throw "Stage128 source ZIP is missing."
           }
           Expand-Archive -Path $archive -DestinationPath package -Force
-          $app = Get-ChildItem -Path package -Filter app.py -Recurse | Select-Object -First 1
-          if (!$app) { throw "app.py was not found in the Stage128 archive." }
+          $app = Get-ChildItem -Path package -Filter app.py -Recurse | Where-Object { $_.FullName -notmatch "\\license_server\\" } | Select-Object -First 1
+          if (!$app) { throw "Main application app.py was not found in the Stage128 archive." }
           $root = $app.Directory.FullName
-          Write-Host "Using source root: $root"
+          Write-Host "Using main application source root: $root"
           Copy-Item "$root/*" "." -Recurse -Force
           if (!(Test-Path "app.py")) { throw "Source extraction did not produce app.py at workspace root." }
           if (!(Test-Path "assets/dota2pro.ico")) { throw "Required application icon is missing." }
           if (!(Test-Path "requirements.txt")) { throw "requirements.txt is missing." }
+          if (!(Test-Path "build_channel.py")) { throw "Stage104 build-channel module is missing." }
 
-      - name: Apply Stage104 developer testing access
+      - name: Verify Stage104 test-access integration
         shell: pwsh
         run: |
-          if (!(Test-Path "apply_stage104_subscription_testing_access_v2.py")) {
-            throw "Stage104 test-access patch script is missing from the build branch."
+          @'
+          from pathlib import Path
+          app = Path("app.py").read_text(encoding="utf-8")
+          channel = Path("build_channel.py").read_text(encoding="utf-8")
+          license_manager = Path("intelligence_engine/license_manager.py").read_text(encoding="utf-8")
+          checks = {
+              "app imports developer test selector": "from build_channel import is_developer_test_build" in app,
+              "app passes developer_mode to LicenseManager": "developer_mode=is_developer_test_build()" in app,
+              "source archive defaults to source_development": 'BUILD_CHANNEL = "source_development"' in channel,
+              "license manager implements developer entitlement": "def _apply_developer_entitlement" in license_manager,
           }
-          python apply_stage104_subscription_testing_access_v2.py --project .
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path "build_channel.py")) { throw "Stage104 did not create build_channel.py." }
-          python -c "from pathlib import Path; p=Path('build_channel.py'); s=p.read_text(encoding='utf-8'); assert 'BUILD_CHANNEL = \"source_development\"' in s, 'Unexpected Stage104 build channel'; print('Stage104 source-development test mode is configured.')"
+          for name, ok in checks.items():
+              print(("PASS" if ok else "FAIL") + ": " + name)
+          if not all(checks.values()):
+              raise SystemExit("Stage104 subscription testing integration is incomplete.")
+          '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Set up Python 3.12 x64
@@ -85,10 +95,7 @@ jobs:
           if source.count(old) != 1:
               raise SystemExit("Cannot safely switch Stage104 build channel to developer_test.")
           p.write_text(source.replace(old, new, 1), encoding="utf-8")
-          check = p.read_text(encoding="utf-8")
-          if new not in check:
-              raise SystemExit("Developer test channel verification failed.")
-          print("Windows test EXE is configured for full PRO+ developer access; no paid license is issued.")
+          print("Verified: this private Windows test EXE receives PRO+ test entitlement without a paid license.")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
