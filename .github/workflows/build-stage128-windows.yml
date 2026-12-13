@@ -22,7 +22,7 @@ jobs:
         run: |
           $archive = "Dota2PROAssistant_5.1.0-beta.1_Stage128_Windows_Test_Source.zip"
           if (!(Test-Path $archive)) {
-            throw "Stage128 source ZIP is missing. Upload the Stage128 ZIP to the root of branch build/stage128-windows, then run this workflow."
+            throw "Stage128 source ZIP is missing. Upload it to the root of branch build/stage128-windows before running this workflow."
           }
           Expand-Archive -Path $archive -DestinationPath package -Force
           $app = Get-ChildItem -Path package -Filter app.py -Recurse | Select-Object -First 1
@@ -45,7 +45,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install -r requirements.txt pyinstaller pytest
+          python -m pip install -r requirements.txt pyinstaller pytest fastapi httpx
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Compile Python sources
@@ -57,7 +57,7 @@ jobs:
       - name: Run test suite
         shell: pwsh
         run: |
-          python -m pytest -q
+          python -m pytest -q --import-mode=importlib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build standalone Windows EXE
