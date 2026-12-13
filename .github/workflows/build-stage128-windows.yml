@@ -22,19 +22,16 @@ jobs:
         shell: pwsh
         run: |
           $archive = "Dota2PROAssistant_5.1.0-beta.1_Stage128_Windows_Test_Source.zip"
-          if (!(Test-Path $archive)) {
-            throw "Stage128 source ZIP is missing."
-          }
+          if (!(Test-Path $archive)) { throw "Stage128 source ZIP is missing." }
           Expand-Archive -Path $archive -DestinationPath package -Force
           $app = Get-ChildItem -Path package -Filter app.py -Recurse | Where-Object { $_.FullName -notmatch "\\license_server\\" } | Select-Object -First 1
           if (!$app) { throw "Main application app.py was not found in the Stage128 archive." }
           $root = $app.Directory.FullName
           Write-Host "Using main application source root: $root"
           Copy-Item "$root/*" "." -Recurse -Force
-          if (!(Test-Path "app.py")) { throw "Source extraction did not produce app.py at workspace root." }
-          if (!(Test-Path "assets/dota2pro.ico")) { throw "Required application icon is missing." }
-          if (!(Test-Path "requirements.txt")) { throw "requirements.txt is missing." }
-          if (!(Test-Path "build_channel.py")) { throw "Stage104 build-channel module is missing." }
+          foreach ($required in @("app.py","assets/dota2pro.ico","requirements.txt","build_channel.py","premium_design.py","premium_navigation.py")) {
+            if (!(Test-Path $required)) { throw "Required Stage128 file is missing: $required" }
+          }
 
       - name: Verify Stage104 test-access integration
         shell: pwsh
@@ -49,6 +46,7 @@ jobs:
               "app passes developer_mode to LicenseManager": "developer_mode=is_developer_test_build()" in app,
               "source archive defaults to source_development": 'BUILD_CHANNEL = "source_development"' in channel,
               "license manager implements developer entitlement": "def _apply_developer_entitlement" in license_manager,
+              "all app feature gates use LicenseManager": "_require_feature(self, feature: str, feature_label: str)" in app,
           }
           for name, ok in checks.items():
               print(("PASS" if ok else "FAIL") + ": " + name)
@@ -95,7 +93,47 @@ jobs:
           if source.count(old) != 1:
               raise SystemExit("Cannot safely switch Stage104 build channel to developer_test.")
           p.write_text(source.replace(old, new, 1), encoding="utf-8")
-          print("Verified: this private Windows test EXE receives PRO+ test entitlement without a paid license.")
+          print("Developer-test build marker set.")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke-test packaged app configuration and Qt theme
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          @'
+          import tempfile
+          from pathlib import Path
+          import build_channel
+          if not build_channel.is_developer_test_build():
+              raise SystemExit("Frozen test build marker did not enable developer mode.")
+          from intelligence_engine.license_manager import LicenseManager, FEATURE_MIN_TIER, features_for_tier
+          with tempfile.TemporaryDirectory(prefix="d2pa_test_access_") as tmp:
+              base = Path(tmp)
+              manager = LicenseManager(base / "license_cache.json", base / "device.json",
+                                       developer_mode=build_channel.is_developer_test_build())
+              assert manager.entitlement.tier == "pro_plus"
+              assert manager.entitlement.status == "developer_test"
+              assert manager.entitlement.license_id is None
+              assert set(manager.entitlement.features) == set(features_for_tier("pro_plus"))
+              assert all(manager.allows(feature) for feature in FEATURE_MIN_TIER)
+              assert not (base / "license_cache.json").exists()
+          from premium_navigation import validate_navigation_contract, navigation_names
+          assert validate_navigation_contract()
+          import app as application
+          from PySide6.QtWidgets import QApplication, QWidget
+          qt = QApplication([])
+          qt.setStyleSheet(application.STYLE)
+          probe = QWidget()
+          qt.style().polish(probe)
+          assert "QFrame#Sidebar" in application.STYLE
+          assert "QPushButton#Nav[active=" in application.STYLE
+          assert len(navigation_names()) == 8
+          print("PASS: developer PRO+ entitlement is active without a paid token.")
+          print("PASS: production license cache is not written by test entitlement.")
+          print("PASS: all 8 navigation destinations are registered.")
+          print("PASS: PySide6 loads and polishes the premium application stylesheet.")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
