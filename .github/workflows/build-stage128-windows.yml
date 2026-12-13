@@ -35,6 +35,18 @@ jobs:
           if (!(Test-Path "assets/dota2pro.ico")) { throw "Required application icon is missing." }
           if (!(Test-Path "requirements.txt")) { throw "requirements.txt is missing." }
 
+      - name: Apply Stage104 developer testing access
+        shell: pwsh
+        run: |
+          if (!(Test-Path "apply_stage104_subscription_testing_access_v2.py")) {
+            throw "Stage104 test-access patch script is missing from the build branch."
+          }
+          python apply_stage104_subscription_testing_access_v2.py --project .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path "build_channel.py")) { throw "Stage104 did not create build_channel.py." }
+          python -c "from pathlib import Path; p=Path('build_channel.py'); s=p.read_text(encoding='utf-8'); assert 'BUILD_CHANNEL = \"source_development\"' in s, 'Unexpected Stage104 build channel'; print('Stage104 source-development test mode is configured.')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Set up Python 3.12 x64
         uses: actions/setup-python@v5
         with:
@@ -61,6 +73,25 @@ jobs:
           python -m pytest -q --import-mode=importlib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Enable full PRO+ access in this test EXE only
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          p = Path("build_channel.py")
+          source = p.read_text(encoding="utf-8")
+          old = 'BUILD_CHANNEL = "source_development"'
+          new = 'BUILD_CHANNEL = "developer_test"'
+          if source.count(old) != 1:
+              raise SystemExit("Cannot safely switch Stage104 build channel to developer_test.")
+          p.write_text(source.replace(old, new, 1), encoding="utf-8")
+          check = p.read_text(encoding="utf-8")
+          if new not in check:
+              raise SystemExit("Developer test channel verification failed.")
+          print("Windows test EXE is configured for full PRO+ developer access; no paid license is issued.")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build standalone Windows EXE
         shell: pwsh
         run: |
@@ -71,7 +102,7 @@ jobs:
       - name: Upload Windows EXE
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Stage128-Windows
+          name: Dota2PROAssistant-Stage128-Windows-Developer-Test
           path: dist/Dota2PROAssistant.exe
           if-no-files-found: error
           retention-days: 30
