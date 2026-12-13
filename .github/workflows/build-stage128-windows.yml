@@ -46,7 +46,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install -r requirements.txt pyinstaller pytest fastapi httpx
+          python -m pip install -r requirements.txt pyinstaller pytest fastapi httpx uvicorn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Compile Python sources
@@ -64,7 +64,7 @@ jobs:
       - name: Build standalone Windows EXE
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant --collect-all PySide6 --collect-all shiboken6 --collect-all cv2 --collect-all numpy --collect-all vpk --collect-all cryptography --add-data "assets;assets" --add-data "data;data" --icon "assets/dota2pro.ico" app.py
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant --collect-all PySide6 --collect-all shiboken6 --collect-all cv2 --collect-all numpy --collect-all vpk --collect-all cryptography --collect-all uvicorn --add-data "assets;assets" --add-data "data;data" --icon "assets/dota2pro.ico" app.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path "dist/Dota2PROAssistant.exe")) { throw "EXE was not created." }
 
