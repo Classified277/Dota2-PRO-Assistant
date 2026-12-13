@@ -1,0 +1,78 @@
+name: Build Windows — Stage128
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/stage128-windows]
+    paths:
+      - "Dota2PROAssistant_5.1.0-beta.1_Stage128_Windows_Test_Source.zip"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Stage128 build branch
+        uses: actions/checkout@v4
+        with:
+          ref: build/stage128-windows
+
+      - name: Verify and extract Stage128 source
+        shell: pwsh
+        run: |
+          $archive = "Dota2PROAssistant_5.1.0-beta.1_Stage128_Windows_Test_Source.zip"
+          if (!(Test-Path $archive)) {
+            throw "Stage128 source ZIP is missing. Upload it to the root of branch build/stage128-windows before running this workflow."
+          }
+          Expand-Archive -Path $archive -DestinationPath package -Force
+          $app = Get-ChildItem -Path package -Filter app.py -Recurse | Select-Object -First 1
+          if (!$app) { throw "app.py was not found in the Stage128 archive." }
+          $root = $app.Directory.FullName
+          Write-Host "Using source root: $root"
+          Copy-Item "$root/*" "." -Recurse -Force
+          if (!(Test-Path "app.py")) { throw "Source extraction did not produce app.py at workspace root." }
+          if (!(Test-Path "assets/dota2pro.ico")) { throw "Required application icon is missing." }
+          if (!(Test-Path "requirements.txt")) { throw "requirements.txt is missing." }
+
+      - name: Set up Python 3.12 x64
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r requirements.txt pyinstaller
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile Python sources
+        shell: pwsh
+        run: |
+          python -m compileall -q .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run test suite
+        shell: pwsh
+        run: |
+          python -m pytest -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build standalone Windows EXE
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Dota2PROAssistant --collect-all PySide6 --collect-all shiboken6 --collect-all cv2 --collect-all numpy --collect-all vpk --collect-all cryptography --add-data "assets;assets" --add-data "data;data" --icon "assets/dota2pro.ico" app.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path "dist/Dota2PROAssistant.exe")) { throw "EXE was not created." }
+
+      - name: Upload Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dota2PROAssistant-Stage128-Windows
+          path: dist/Dota2PROAssistant.exe
+          if-no-files-found: error
+          retention-days: 30
