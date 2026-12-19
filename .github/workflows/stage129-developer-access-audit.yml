@@ -1,0 +1,66 @@
+name: Stage129 — Developer Access Deep Audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/stage128-windows]
+    paths:
+      - ".github/workflows/stage129-developer-access-audit.yml"
+      - "Dota2PROAssistant_5.1.0-beta.1_Stage128_Windows_Test_Source.zip"
+
+permissions:
+  contents: read
+
+jobs:
+  audit-source:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout existing Stage128 branch
+        uses: actions/checkout@v4
+      - name: Extract existing Stage128 source archive
+        shell: pwsh
+        run: |
+          $archive = "Dota2PROAssistant_5.1.0-beta.1_Stage128_Windows_Test_Source.zip"
+          if (!(Test-Path $archive)) { throw "Existing Stage128 source archive missing." }
+          Expand-Archive -Path $archive -DestinationPath package -Force
+          $app = Get-ChildItem package -Filter app.py -Recurse | Where-Object { $_.FullName -notmatch "\\license_server\\" } | Select-Object -First 1
+          if (!$app) { throw "Main app.py not found." }
+          $root = $app.Directory.FullName
+          New-Item -ItemType Directory -Force -Path stage129-source | Out-Null
+          Copy-Item "$root/*" stage129-source -Recurse -Force
+          "Source root: $root" | Out-File stage129-audit.txt -Encoding utf8
+          "Archive SHA256:" | Out-File stage129-audit.txt -Append -Encoding utf8
+          (Get-FileHash $archive -Algorithm SHA256).Hash | Out-File stage129-audit.txt -Append -Encoding utf8
+      - name: Audit subscription gates and navigation
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          import re
+          root = Path("stage129-source")
+          report = []
+          for rel in ["app.py", "build_channel.py", "intelligence_engine/license_manager.py", "premium_navigation.py"]:
+              p = root / rel
+              report.append(f"\n===== {rel} =====")
+              if not p.exists():
+                  report.append("MISSING")
+                  continue
+              lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+              for i, line in enumerate(lines, 1):
+                  if re.search(r"LicenseManager|developer_mode|is_developer_test_build|_require_feature|\.allows\(|entitlement|tier|PRO\+|PRO / PRO\+|navigation_names", line, re.I):
+                      report.append(f"{i}: {line}")
+          tests = list((root / "tests").glob("test*.py")) if (root / "tests").exists() else []
+          report.append(f"\nTest files found: {len(tests)}")
+          Path("stage129-audit.txt").write_text("\n".join(report), encoding="utf-8")
+          print("\n".join(report))
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload source and audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dota2PROAssistant-Stage129-Source-Audit
+          path: |
+            stage129-source/
+            stage129-audit.txt
+          if-no-files-found: error
+          retention-days: 30
