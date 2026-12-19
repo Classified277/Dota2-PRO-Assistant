@@ -33,6 +33,8 @@ jobs:
           (Get-FileHash $archive -Algorithm SHA256).Hash | Out-File stage129-audit.txt -Append -Encoding utf8
       - name: Audit subscription gates and navigation
         shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
         run: |
           @'
           from pathlib import Path
