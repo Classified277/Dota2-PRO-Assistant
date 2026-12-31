@@ -76,4 +76,16 @@ elif '"hero_resolution_policy": "exact_local_catalog_match_only"' not in source:
     raise SystemExit("Stage135: live snapshot return anchor missing")
 
 path.write_text(source, encoding="utf-8")
+
+legacy_test = Path(__file__).resolve().parent / "tests" / "test_enemy_intelligence_stage35.py"
+if legacy_test.exists():
+    test_source = legacy_test.read_text(encoding="utf-8")
+    old_test = '    assert evidence["confidence"] == "high"\\n    assert "roster.players.hero/heroName" in evidence["source"]\\n'
+    new_test = '    assert evidence["confidence"] == "unknown"\\n    assert "roster.players.hero/heroName" in evidence["source"]\\n    assert snapshot["known_enemy_heroes"] == []\\n'
+    if old_test in test_source:
+        test_source = test_source.replace(old_test, new_test, 1)
+        legacy_test.write_text(test_source, encoding="utf-8")
+    elif 'assert evidence["confidence"] == "unknown"' not in test_source:
+        raise SystemExit("Stage135: legacy GEP fallback test anchor missing")
+
 print("Stage135 applied (or already present).")
