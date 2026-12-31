@@ -51,8 +51,8 @@ def validate_enemy_pick_names(enemy_names, hero_catalog, own_name=None, *, limit
 
 def main():
     source = APP.read_text(encoding="utf-8")
-    import_anchor = "from intelligence_engine.live_match_sync import build_gsi_live_snapshot, reconcile_live_match\\n"
-    import_line = "from intelligence_engine.draft_pick_validation import validate_enemy_pick_names\\n"
+    import_anchor = "from intelligence_engine.live_match_sync import build_gsi_live_snapshot, reconcile_live_match\n"
+    import_line = "from intelligence_engine.draft_pick_validation import validate_enemy_pick_names\n"
     if import_line not in source:
         if import_anchor not in source:
             raise SystemExit("Stage134: app.py import anchor not found")
