@@ -81,6 +81,59 @@ jobs:
           python -m pytest -q --import-mode=importlib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Stage130 — audit live match, GSI, KDA and Steam data paths
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          import re
+          root = Path(".")
+          skip = {".git", ".venv", "venv", "__pycache__", "build", "dist", "package"}
+          files = []
+          for p in root.rglob("*.py"):
+              if any(part in skip for part in p.parts):
+                  continue
+              try:
+                  files.append((p, p.read_text(encoding="utf-8", errors="ignore")))
+              except OSError:
+                  pass
+          patterns = {
+              "GSI / game state": r"gamestate_integration|game_state_integration|GSI|provider|player\\.|hero\\.|map\\.",
+              "local HTTP receiver": r"FastAPI|Flask|HTTPServer|BaseHTTPRequestHandler|uvicorn|/gsi|/gamestate",
+              "player identity / Steam": r"steamid|steam_id|SteamID|steam profile|steam_api|GetPlayerSummaries",
+              "KDA / scoreboard": r"\\bkda\\b|kills|deaths|assists|player_slot|scoreboard|net_worth",
+              "match lifecycle": r"match_id|matchid|game_state|draft|hero_id|team2|team3",
+              "OpenDota references (must remain absent)": r"opendota|api\\.opendota",
+          }
+          lines = ["# Stage130 — Live Match & Player Analytics Audit", "",
+                   f"Python files scanned: {len(files)}", "",
+                   "Static source audit only; a live Dota 2 session is still required to prove runtime data.", ""]
+          for label, pattern in patterns.items():
+              hits = []
+              rx = re.compile(pattern, re.I)
+              for path, content in files:
+                  for n, line in enumerate(content.splitlines(), 1):
+                      if rx.search(line):
+                          hits.append(f"- {path}:{n} — {line.strip()[:180]}")
+              lines += [f"## {label}", f"Matches: {len(hits)}"]
+              lines += hits[:80] if hits else ["- No matching implementation references found."]
+              lines += [""]
+          gsi = sum(bool(re.search(patterns["GSI / game state"], c, re.I)) for _, c in files)
+          http = sum(bool(re.search(patterns["local HTTP receiver"], c, re.I)) for _, c in files)
+          steam = sum(bool(re.search(patterns["player identity / Steam"], c, re.I)) for _, c in files)
+          kda = sum(bool(re.search(patterns["KDA / scoreboard"], c, re.I)) for _, c in files)
+          lines += ["## Initial static assessment",
+                    f"- Files mentioning GSI/game state: {gsi}",
+                    f"- Files mentioning an HTTP receiver: {http}",
+                    f"- Files mentioning Steam identity/API: {steam}",
+                    f"- Files mentioning KDA/scoreboard fields: {kda}",
+                    "- Counts indicate code references only, not verified end-to-end functionality.",
+                    "- OpenDota integration must remain absent."]
+          Path("Stage130_LiveMatch_Analytics_Audit.md").write_text("\\n".join(lines), encoding="utf-8")
+          print("\\n".join(lines[:18]))
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Enable full PRO+ access in this test EXE only
         shell: pwsh
         run: |
@@ -144,10 +197,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path "dist/Dota2PROAssistant.exe")) { throw "EXE was not created." }
 
+      - name: Upload Stage130 audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dota2PROAssistant-Stage130-LiveMatch-Audit
+          path: Stage130_LiveMatch_Analytics_Audit.md
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload Windows EXE
         uses: actions/upload-artifact@v4
         with:
-          name: Dota2PROAssistant-Stage128-Windows-Developer-Test
+          name: Dota2PROAssistant-Stage130-Windows-Developer-Test
           path: dist/Dota2PROAssistant.exe
           if-no-files-found: error
           retention-days: 30
